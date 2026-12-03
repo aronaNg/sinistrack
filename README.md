@@ -41,7 +41,28 @@ sinistrack/
 
 ## Installation
 
-La procédure d'installation sera documentée à la fin de la Phase 1.
+Prérequis : Docker et Docker Compose
+
+```bash
+git clone git@github.com:aronaNg/sinistrack.git
+cd sinistrack
+
+cp .env.example .env                       # puis ajuster mots de passe, HOST_UID et HOST_GID
+cp backend/.env.example backend/.env
+
+docker compose up -d --build
+docker compose exec -u www-data backend composer install
+docker compose exec -u www-data backend php artisan key:generate
+docker compose exec -u www-data backend php artisan migrate
+```
+
+| Service | URL |
+|---|---|
+| Application | http://localhost:8080 |
+| API | http://localhost:8080/api/v1 |
+| Santé de l'API | http://localhost:8080/api/v1/health |
+| MySQL (hôte) | 127.0.0.1:3307 |
+| Redis (hôte) | 127.0.0.1:6379 |
 
 ## Feuille de route
 
