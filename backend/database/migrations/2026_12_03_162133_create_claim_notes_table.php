@@ -13,7 +13,13 @@ return new class extends Migration
     {
         Schema::create('claim_notes', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('claim_id')->constrained()->restrictOnDelete();
+            $table->foreignId('user_id')->constrained()->restrictOnDelete();
+            $table->text('content');
+            $table->boolean('is_internal')->default(true);
             $table->timestamps();
+
+            $table->index(['claim_id', 'created_at']);
         });
     }
 

@@ -13,7 +13,15 @@ return new class extends Migration
     {
         Schema::create('vehicles', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('client_id')->constrained()->restrictOnDelete();
+            $table->string('registration_number', 20)->unique();
+            $table->string('brand', 100);
+            $table->string('model', 100);
+            $table->unsignedSmallInteger('year')->nullable();
+            $table->string('vin', 17)->nullable()->unique();
+            $table->unsignedInteger('mileage')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
     }
 

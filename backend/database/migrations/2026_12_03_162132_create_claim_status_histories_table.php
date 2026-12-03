@@ -13,7 +13,14 @@ return new class extends Migration
     {
         Schema::create('claim_status_histories', function (Blueprint $table) {
             $table->id();
-            $table->timestamps();
+            $table->foreignId('claim_id')->constrained()->restrictOnDelete();
+            $table->foreignId('changed_by')->constrained('users')->restrictOnDelete();
+            $table->string('previous_status', 40)->nullable();
+            $table->string('new_status', 40);
+            $table->text('reason')->nullable();
+            $table->timestamp('created_at')->useCurrent();
+
+            $table->index(['claim_id', 'created_at']);
         });
     }
 

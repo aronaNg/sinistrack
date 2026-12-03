@@ -13,7 +13,17 @@ return new class extends Migration
     {
         Schema::create('assignments', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('claim_id')->constrained()->restrictOnDelete();
+            $table->foreignId('expert_id')->constrained()->restrictOnDelete();
+            $table->foreignId('assigned_by')->constrained('users')->restrictOnDelete();
+            $table->dateTime('assigned_at');
+            $table->dateTime('scheduled_at')->nullable();
+            $table->string('status', 30);
+            $table->text('notes')->nullable();
             $table->timestamps();
+
+            $table->index(['expert_id', 'status']);
+            $table->index(['claim_id', 'status']);
         });
     }
 

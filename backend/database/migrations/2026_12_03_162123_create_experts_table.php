@@ -13,6 +13,11 @@ return new class extends Migration
     {
         Schema::create('experts', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('user_id')->unique()->constrained()->restrictOnDelete();
+            $table->string('registration_number', 100)->unique();
+            $table->string('specialization', 100)->nullable();
+            $table->string('phone', 30)->nullable();
+            $table->boolean('is_available')->default(true);
             $table->timestamps();
         });
     }
