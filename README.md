@@ -4,7 +4,7 @@
 
 Plateforme web permettant aux compagnies d'assurance et aux cabinets d'expertise de gérer les déclarations de sinistres automobiles, de suivre les expertises et de piloter les dossiers.
 
-> 🚧 Projet en cours de développement (Phase 1 : initialisation).
+> 🚧 Projet en cours de développement : l'environnement Docker et le schéma de base de données sont en place (Phases 1 et 2 en partie). L'authentification est la prochaine étape.
 
 ## Fonctionnalités prévues
 
@@ -20,13 +20,22 @@ Plateforme web permettant aux compagnies d'assurance et aux cabinets d'expertise
 
 | Couche | Technologie |
 |---|---|
-| Backend | Laravel 12 (PHP), Sanctum |
+| Backend | Laravel 12 (PHP 8.4), Sanctum |
 | Frontend | React, Vite, Material UI, Redux Toolkit |
 | Base de données | MySQL 8.4 |
 | Cache / files d'attente | Redis |
 | Infrastructure | Docker, Docker Compose, Nginx |
 | Tests | PHPUnit, Vitest, Playwright |
 | Documentation API | OpenAPI / Swagger |
+
+## Architecture
+
+Un seul point d'entrée HTTP (Nginx, port 8080) répartit les requêtes :
+
+- `/` : application React (serveur Vite en développement)
+- `/api/*` et `/sanctum/*` : API Laravel (PHP-FPM)
+
+Six services Docker : `nginx`, `backend` (PHP-FPM), `frontend` (Vite), `mysql`, `redis` et `queue` (worker Laravel). MySQL et Redis ne sont exposés que sur `127.0.0.1`.
 
 ## Structure du dépôt
 
@@ -36,12 +45,13 @@ sinistrack/
 ├── frontend/   # Application React
 ├── docker/     # Configuration Nginx, PHP, MySQL
 ├── docs/       # Architecture, base de données, API, spécifications
-└── docker-compose.yml
+├── docker-compose.yml
+└── .env.example
 ```
 
 ## Installation
 
-Prérequis : Docker et Docker Compose
+Prérequis : Docker et Docker Compose.
 
 ```bash
 git clone git@github.com:aronaNg/sinistrack.git
@@ -53,8 +63,10 @@ cp backend/.env.example backend/.env
 docker compose up -d --build
 docker compose exec -u www-data backend composer install
 docker compose exec -u www-data backend php artisan key:generate
-docker compose exec -u www-data backend php artisan migrate
+docker compose exec -u www-data backend php artisan migrate --seed
 ```
+
+`HOST_UID` et `HOST_GID` correspondent à ton utilisateur (`id -u` et `id -g`) : ils évitent les problèmes de droits sur les fichiers partagés avec les conteneurs.
 
 | Service | URL |
 |---|---|
@@ -64,13 +76,10 @@ docker compose exec -u www-data backend php artisan migrate
 | MySQL (hôte) | 127.0.0.1:3307 |
 | Redis (hôte) | 127.0.0.1:6379 |
 
-## Feuille de route
+### Comptes de démonstration
 
-- [ ] Phase 1 : Initialisation du projet
-- [ ] Phase 2 : Modélisation et authentification
-- [ ] Phase 3 : Clients et véhicules
-- [ ] Phase 4 : Gestion des sinistres
-- [ ] Phase 5 : Expertises et documents
-- [ ] Phase 6 : Frontend et tableau de bord
-- [ ] Phase 7 : Tests et optimisation
-- [ ] Phase 8 : Finalisation
+Créés par le seeder, **uniquement hors production**. Mot de passe commun : `password`.
+
+| Rôle | Email |
+|---|---|
+| Administrateur |
