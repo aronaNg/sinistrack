@@ -1,0 +1,59 @@
+# Spécifications fonctionnelles
+
+## Présentation
+
+Sinistrack centralise la gestion des sinistres automobiles entre compagnies d'assurance et cabinets d'expertise. Il évite la dispersion des dossiers, les pertes d'information et les doublons, et il apporte de la visibilité sur l'avancement des expertises ainsi qu'une traçabilité complète des actions.
+
+Scénario type : un assuré déclare un sinistre. Un gestionnaire ouvre le dossier, vérifie les informations, affecte un expert automobile. L'expert réalise l'expertise et transmet son rapport. Le gestionnaire le consulte, le valide, puis clôture le dossier.
+
+## Rôles
+
+| Rôle | Responsabilités |
+|---|---|
+| Administrateur | Configuration, utilisateurs, permissions, supervision |
+| Gestionnaire | Création, traitement, affectation et clôture des sinistres |
+| Expert automobile | Consultation de ses missions, expertise, rapports |
+| Lecteur / Superviseur | Consultation des dossiers et des tableaux de bord |
+
+Les autorisations sont contrôlées côté backend. Masquer un bouton dans React n'est jamais une protection.
+
+## Modules
+
+1. **Tableau de bord** : sinistres ouverts, en attente d'expertise, en retard, clôturés, montant estimé des dommages, évolution mensuelle.
+2. **Sinistres** : création et modification, numéro automatique, recherche multicritère, filtres (statut, date, expert, assureur), historique, archivage, clôture.
+3. **Clients et véhicules** : assurés, coordonnées, véhicules multiples par client, historique des sinistres.
+4. **Expertises** : affectation, planification, dommages, évaluation des coûts, rapport, validation par un gestionnaire.
+5. **Documents** : photos, constats amiables, factures et devis, rapports PDF, catégorisation, téléchargement sécurisé.
+6. **Historique et notifications** : journal d'audit, historique des statuts, commentaires internes, notifications d'affectation, de validation et de retard.
+
+## Cycle de vie d'un sinistre
+
+```mermaid
+stateDiagram-v2
+    [*] --> Declare
+    Declare --> EnCoursAnalyse
+    EnCoursAnalyse --> AttenteExpertise
+    AttenteExpertise --> ExpertisePlanifiee
+    ExpertisePlanifiee --> ExpertiseEnCours
+    ExpertiseEnCours --> RapportSoumis
+    RapportSoumis --> AttenteValidation
+    AttenteValidation --> Cloture
+    AttenteValidation --> Rejete
+    Rejete --> ExpertiseEnCours : correction par l'expert
+    Cloture --> [*]
+    Annule --> [*]
+```
+
+L'annulation, avec justification, reste possible tant que le dossier n'est pas clôturé. Les transitions sont contrôlées par le backend : un expert ne peut pas clôturer un dossier. La matrice précise des transitions et des rôles autorisés sera définie en Phase 4 et documentée ici.
+
+## Critères de réussite
+
+- Un utilisateur ne voit et ne fait que ce que son rôle autorise.
+- Un gestionnaire crée et suit un sinistre.
+- Un expert reçoit une mission et produit un rapport.
+- Un gestionnaire valide ou rejette un rapport.
+- Les documents sont stockés et téléchargés de façon sécurisée.
+- Chaque changement est historisé.
+- Le tableau de bord affiche des données réelles issues de MySQL.
+- Les principaux parcours sont couverts par des tests automatisés.
+- L'application démarre avec Docker Compose et s'installe grâce au README seul.
