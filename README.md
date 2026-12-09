@@ -4,17 +4,29 @@
 
 Plateforme web permettant aux compagnies d'assurance et aux cabinets d'expertise de gérer les déclarations de sinistres automobiles, de suivre les expertises et de piloter les dossiers.
 
-> 🚧 Projet en cours de développement : l'environnement Docker et le schéma de base de données sont en place (Phases 1 et 2 en partie). L'authentification est la prochaine étape.
+> 🚧 Projet en cours de développement : l'environnement Docker, le schéma de données, l'authentification et la gestion des utilisateurs sont en place. Prochaines étapes : réinitialisation du mot de passe, puis clients et véhicules.
 
-## Fonctionnalités prévues
+## Fonctionnalités
 
-- Tableau de bord et indicateurs
-- Gestion des sinistres avec workflow de statuts contrôlé côté backend
+**Disponibles**
+
+- Authentification par session (Laravel Sanctum en mode SPA, cookies et protection CSRF)
+- Rôles et autorisations contrôlés côté backend (Policies)
+- Gestion des utilisateurs par l'administrateur (création, modification, activation / désactivation)
+- Journal d'audit des connexions et des modifications d'utilisateurs
+- Limitation de débit (connexion et API)
+- Endpoint de santé de l'API (MySQL, Redis)
+
+**Prévues**
+
+- Réinitialisation du mot de passe
 - Clients et véhicules
+- Gestion des sinistres avec workflow de statuts contrôlé côté backend
 - Expertises, affectation d'experts et rapports (soumission / validation / rejet)
 - Documents avec téléchargement sécurisé
-- Historique, journal d'audit, commentaires et notifications
-- Gestion des rôles : administrateur, gestionnaire, expert, superviseur
+- Commentaires et notifications
+- Tableau de bord et indicateurs
+- Interface React complète
 
 ## Stack technique
 
@@ -23,10 +35,10 @@ Plateforme web permettant aux compagnies d'assurance et aux cabinets d'expertise
 | Backend | Laravel 12 (PHP 8.4), Sanctum |
 | Frontend | React, Vite, Material UI, Redux Toolkit |
 | Base de données | MySQL 8.4 |
-| Cache / files d'attente | Redis |
+| Cache / sessions / files d'attente | Redis |
 | Infrastructure | Docker, Docker Compose, Nginx |
 | Tests | PHPUnit, Vitest, Playwright |
-| Documentation API | OpenAPI / Swagger |
+| Documentation API | OpenAPI / Swagger (prévu) |
 
 ## Architecture
 
@@ -35,7 +47,7 @@ Un seul point d'entrée HTTP (Nginx, port 8080) répartit les requêtes :
 - `/` : application React (serveur Vite en développement)
 - `/api/*` et `/sanctum/*` : API Laravel (PHP-FPM)
 
-Six services Docker : `nginx`, `backend` (PHP-FPM), `frontend` (Vite), `mysql`, `redis` et `queue` (worker Laravel). MySQL et Redis ne sont exposés que sur `127.0.0.1`.
+Six services Docker : `nginx`, `backend` (PHP-FPM), `frontend` (Vite), `mysql`, `redis` et `queue` (worker Laravel). MySQL et Redis ne sont exposés que sur `127.0.0.1`. Le détail est dans [`docs/architecture.md`](docs/architecture.md).
 
 ## Structure du dépôt
 
@@ -82,4 +94,98 @@ Créés par le seeder, **uniquement hors production**. Mot de passe commun : `pa
 
 | Rôle | Email |
 |---|---|
-| Administrateur |
+| Administrateur | admin@sinistrack.test |
+| Gestionnaire | manager@sinistrack.test |
+| Superviseur | supervisor@sinistrack.test |
+| Expert | expert1@sinistrack.test, expert2@sinistrack.test, expert3@sinistrack.test |
+
+## Utiliser l'API
+
+L'authentification se fait par cookie de session. Le client récupère d'abord un cookie CSRF, puis se connecte :
+
+```bash
+BASE=http://localhost:8080
+H=(-H "Accept: application/json" -H "Referer: $BASE")
+
+# 1. Cookie CSRF
+curl -s -o /dev/null -c jar.txt "${H[@]}" $BASE/sanctum/csrf-cookie
+XSRF=$(awk '$6=="XSRF-TOKEN"{print $7}' jar.txt | python3 -c "import sys,urllib.parse;print(urllib.parse.unquote(sys.stdin.read().strip()))")
+
+# 2. Connexion
+curl -s -b jar.txt -c jar.txt "${H[@]}" -H "Content-Type: application/json" \
+  -H "X-XSRF-TOKEN: $XSRF" \
+  -d '{"email":"admin@sinistrack.test","password":"password"}' $BASE/api/v1/auth/login
+
+# 3. Appel protégé
+curl -s -b jar.txt "${H[@]}" "$BASE/api/v1/users?role=expert"
+```
+
+La référence complète des endpoints se trouve dans [`docs/api.md`](docs/api.md).
+
+## Sécurité
+
+En place :
+
+- Sessions par cookie `HttpOnly` et protection CSRF ; aucun jeton secret stocké côté navigateur.
+- Autorisations par Policies, vérifiées avant la validation des données : un utilisateur non autorisé reçoit `403` sans connaître les règles de validation.
+- Réponse de connexion identique pour un mot de passe erroné, un email inconnu ou un compte désactivé.
+- Compte désactivé rejeté immédiatement, même avec une session encore ouverte.
+- Mots de passe de 12 caractères minimum, avec majuscules, minuscules et chiffres (et vérification de fuites en production).
+- Limitation de débit : 5 tentatives de connexion par minute et par couple email + IP, 120 requêtes par minute sur le reste de l'API.
+- Un administrateur ne peut ni désactiver son propre compte ni changer son propre rôle.
+- Assignation de masse maîtrisée : rôle, statut et numéro de dossier ne viennent jamais d'une requête.
+- Journal d'audit des opérations sensibles, sans mot de passe ni secret.
+- Erreurs JSON sans détail interne.
+
+Prévu : stockage privé des documents avec téléchargement authentifié, contrôle d'accès par dossier, validation du contenu des fichiers.
+
+## Tests
+
+```bash
+docker compose exec -u www-data backend php artisan test
+```
+
+Les tests tournent sur la base dédiée `sinistrack_test`. Une protection dans `tests/TestCase.php` refuse de les exécuter si l'application n'est pas en environnement `testing` avec une base se terminant par `_test`, afin qu'aucun test ne puisse effacer la base de développement.
+
+Couverture actuelle : authentification (connexion, déconnexion, limitation de débit, compte désactivé), matrice d'autorisation de la gestion des utilisateurs, règles de validation et seeders.
+
+## Modèle de données
+
+15 tables métier : `users`, `experts`, `insurers`, `clients`, `vehicles`, `claims`, `assignments`, `expert_reports`, `claim_documents`, `claim_status_histories`, `claim_notes`, `audit_logs`, `notifications`, `password_reset_tokens`, `personal_access_tokens`. Le détail figure dans [`docs/database.md`](docs/database.md).
+
+Choix de conception :
+
+- **Aucune suppression définitive des dossiers** : ils sont archivés (`archived_at`). Utilisateurs, clients, véhicules et documents utilisent le soft delete.
+- **Clés étrangères en `RESTRICT`** : rien ne disparaît en cascade, l'historique et l'audit gardent leur sens.
+- **Un seul rapport d'expertise validé par dossier**, garanti par MySQL (colonne générée avec index unique).
+- **Montants en `DECIMAL(12,2)`**, jamais en `FLOAT`.
+- **Statuts et types en `VARCHAR`** contraints par des enums PHP.
+
+## Commandes utiles
+
+```bash
+docker compose ps                                                          # état des services
+docker compose logs -f backend queue nginx                                 # logs
+docker compose exec -u www-data backend php artisan route:list --path=api  # routes de l'API
+docker compose exec -u www-data backend php artisan migrate:fresh --seed   # réinitialiser la base de développement
+docker compose exec frontend npm install                                   # après ajout d'une dépendance front
+docker compose restart queue                                               # après modification d'un Job
+```
+
+## Feuille de route
+
+- [x] Phase 1 : Initialisation du projet (Docker, Laravel, React)
+- [ ] Phase 2 : Modélisation et authentification
+  - [x] Migrations, enums, modèles, factories, seeder
+  - [x] Authentification Sanctum, rôles, Policies, gestion des utilisateurs, rate limiting, audit
+  - [ ] Réinitialisation du mot de passe
+- [ ] Phase 3 : Clients et véhicules
+- [ ] Phase 4 : Gestion des sinistres
+- [ ] Phase 5 : Expertises et documents
+- [ ] Phase 6 : Frontend et tableau de bord
+- [ ] Phase 7 : Tests et optimisation
+- [ ] Phase 8 : Finalisation
+
+## Licence
+
+À définir.

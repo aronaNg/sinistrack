@@ -36,37 +36,78 @@ flowchart LR
 
 ```text
 backend/app/
-├── Enums/        # Valeurs métier contrôlées                       (en place)
-├── Models/       # Modèles Eloquent et relations                   (en place)
+├── Actions/Users/        # CreateUser, UpdateUser, SetUserActiveStatus      (en place)
+├── Enums/                # Valeurs métier contrôlées                        (en place)
 ├── Http/
-│   ├── Controllers/Api/V1/   # Contrôleurs fins                    (prévu)
-│   ├── Requests/             # Validation (Form Requests)          (prévu)
-│   └── Resources/            # Format des réponses JSON            (prévu)
-├── Actions/ et Services/     # Logique métier, transactions        (prévu)
-├── Policies/                 # Autorisations par rôle et ressource (prévu)
-├── Jobs/ et Notifications/   # Traitements asynchrones             (prévu)
+│   ├── Controllers/Api/V1/   # AuthController, UserController               (en place)
+│   ├── Middleware/           # EnsureUserIsActive                           (en place)
+│   ├── Requests/             # Validation + autorisation (Form Requests)    (en place)
+│   └── Resources/            # UserResource                                 (en place)
+├── Models/               # Modèles Eloquent et relations                    (en place)
+├── Policies/             # UserPolicy                                       (en place)
+├── Services/             # AuditLogger                                      (en place)
+└── Jobs/ et Notifications/                                                  (prévu)
 
 frontend/src/
-├── api/ app/ components/ features/ hooks/ layouts/ routes/ utils/   (prévu)
+├── api/ app/ components/ features/ hooks/ layouts/ routes/ utils/           (prévu)
 ```
 
-Principe : les contrôleurs reçoivent la requête et délèguent ; la logique métier vit dans des Actions et des Services ; les autorisations sont toujours vérifiées côté backend.
+## Cycle d'une requête d'API
+
+```mermaid
+flowchart LR
+    R[Requête] --> S["Sanctum<br/>session + CSRF"]
+    S --> T[Rate limiting]
+    T --> A["auth:sanctum"]
+    A --> C["active<br/>compte actif ?"]
+    C --> F["Form Request<br/>1. Policy<br/>2. Validation"]
+    F --> K[Contrôleur]
+    K --> X["Action<br/>transaction + audit"]
+    X --> J[Resource JSON]
+```
+
+Principes :
+
+- Les contrôleurs sont fins : ils reçoivent la requête et délèguent.
+- L'**autorisation est vérifiée avant la validation** : un utilisateur non autorisé reçoit `403` sans connaître les règles de validation.
+- La logique métier vit dans des **Actions**. Chacune exécute son opération et son écriture d'audit dans une même transaction : si l'audit échoue, rien n'est enregistré.
+- Les **Resources** décident de ce qui sort : jamais de mot de passe, ni de chemin de stockage interne.
+- Les erreurs sur `/api/*` sont toujours rendues en JSON, jamais en redirection.
+
+## Authentification et autorisations
+
+- **Sanctum en mode SPA** : cookie de session `HttpOnly`, jeton CSRF dans l'en-tête `X-XSRF-TOKEN`. Les sessions sont stockées dans Redis. Les jetons personnels sont réservés à de futures intégrations.
+- **Rôles** : `admin`, `manager`, `expert`, `supervisor`, portés par l'enum `UserRole`.
+- **Policies** : la gestion des utilisateurs est réservée à l'administrateur (`UserPolicy`). Les Policies des sinistres, avec contrôle par ressource (un expert ne voit que ses dossiers), arrivent en Phase 4.
+- **Middleware `active`** : un compte désactivé perd son accès immédiatement, même avec une session ouverte.
+- **Garde-fous** : un administrateur ne peut ni désactiver son compte, ni changer son rôle.
 
 ## Décisions de sécurité
 
 | Décision | Statut |
 |---|---|
-| Sanctum en mode SPA (cookies, protection CSRF) ; jetons personnels réservés aux intégrations | Prévu |
-| Autorisations par Policies, avec contrôle par ressource (un expert ne voit que ses dossiers) | Prévu |
-| Validation systématique par Form Requests | Prévu |
-| Documents stockés hors du répertoire public, téléchargés via un endpoint authentifié | Prévu |
-| Rate limiting sur les endpoints sensibles | Prévu |
-| Erreurs sans détail interne (l'endpoint de santé ne renvoie que `ok` / `error`) | En place |
-| MySQL et Redis non accessibles depuis le réseau (liés à `127.0.0.1`) | En place |
+| Sanctum en mode SPA (cookies, protection CSRF) | En place |
+| Autorisations par Policies, vérifiées dans les Form Requests | En place |
+| Validation systématique par Form Requests | En place |
+| Rate limiting (connexion : 5/min par email + IP ; API : 120/min) | En place |
+| Réponse de connexion identique quelle que soit la cause de l'échec | En place |
+| Politique de mot de passe (12 caractères, casse, chiffres, fuites en production) | En place |
+| Journal d'audit des opérations sensibles, sans secret | En place |
 | Assignation de masse maîtrisée (`$fillable` sans rôle, statut ni validation) | En place |
-| Base de test isolée, forcée dans `phpunit.xml` | En place |
+| Erreurs sans détail interne (santé de l'API : `ok` / `error` uniquement) | En place |
+| MySQL et Redis non accessibles depuis le réseau (liés à `127.0.0.1`) | En place |
+| Tests isolés sur une base dédiée, avec garde-fou au démarrage | En place |
+| Contrôle d'accès par dossier (un expert ne voit que ses missions) | Prévu (Phase 4) |
+| Documents stockés hors du répertoire public, téléchargement authentifié | Prévu (Phase 5) |
+| Validation du type, de la taille et du contenu des fichiers | Prévu (Phase 5) |
+
+## Tests
+
+PHPUnit sur MySQL, dans une base dédiée `sinistrack_test`. `phpunit.xml` impose l'environnement de test, et `tests/TestCase.php` vérifie à la création de l'application que Laravel utilise bien l'environnement `testing` et une base se terminant par `_test`. Dans le cas contraire, les tests sont refusés avant toute migration. Cette protection existe parce que les variables d'environnement du conteneur de développement prennent sinon le pas sur celles de PHPUnit et feraient exécuter `migrate:fresh` sur la base de développement.
+
+Les tests simulent une requête issue de la SPA (en-tête `Referer`) pour que Sanctum démarre la session, et la protection CSRF est désactivée automatiquement par Laravel en environnement de test.
 
 ## Environnements
 
 - **Développement** : `docker compose up -d --build`, volumes montés, Vite avec rechargement à chaud.
-- **Production** (prévu en Phase 8) : Dockerfiles dédiés, build React servi par Nginx, MySQL et Redis non exposés.
+- **Production** (prévu en Phase 8) : Dockerfiles dédiés, build React servi par Nginx, MySQL et Redis non exposés, cookies de session `Secure`.
