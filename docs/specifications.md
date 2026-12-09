@@ -17,6 +17,15 @@ Scénario type : un assuré déclare un sinistre. Un gestionnaire ouvre le dossi
 
 Les autorisations sont contrôlées côté backend. Masquer un bouton dans React n'est jamais une protection.
 
+## Gestion des utilisateurs
+
+- Seul l'administrateur crée, modifie, active ou désactive un compte.
+- Un administrateur ne peut pas désactiver son propre compte ni changer son propre rôle, pour ne pas se verrouiller hors de la plateforme.
+- Un compte expert est créé avec son profil professionnel (numéro d'inscription obligatoire). Le rôle expert ne peut être ni attribué ni retiré après la création dans la version actuelle.
+- Un compte désactivé perd immédiatement l'accès, y compris sur une session déjà ouverte, et ses jetons d'API sont révoqués. Il n'est jamais supprimé : l'historique et l'audit restent cohérents.
+- Le mot de passe respecte une politique minimale : 12 caractères, majuscules, minuscules et chiffres.
+- Toute création, modification, connexion et déconnexion est tracée dans le journal d'audit.
+
 ## Modules
 
 1. **Tableau de bord** : sinistres ouverts, en attente d'expertise, en retard, clôturés, montant estimé des dommages, évolution mensuelle.

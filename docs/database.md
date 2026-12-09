@@ -103,6 +103,19 @@ Format `CLM-AAAA-NNNNNN`, par exemple `CLM-2026-000001`. La génération utilise
 | Champs de contenu de `expert_reports` nullables | Un brouillon peut être incomplet. La complétude est vérifiée à la soumission |
 | `deleted_at` sur `users`, `clients`, `vehicles`, `claim_documents` | Conservation et traçabilité |
 
+## Journal d'audit
+
+`audit_logs` conserve, pour chaque opération sensible : l'utilisateur, l'action, l'entité concernée, les valeurs avant et après (JSON) et l'adresse IP. Les mots de passe et les secrets n'y sont jamais écrits.
+
+| Action | Déclencheur |
+|---|---|
+| `auth.login` / `auth.logout` | Connexion / déconnexion |
+| `user.created` | Création d'un utilisateur |
+| `user.updated` | Modification du profil ou du rôle (seuls les champs modifiés sont journalisés) |
+| `user.status_changed` | Activation / désactivation |
+
+Les actions liées aux sinistres, aux rapports et aux documents seront ajoutées avec leurs Phases.
+
 ## Points à trancher plus tard
 
 - Règle exacte de calcul du retard (`due_at`) et délais par statut.
