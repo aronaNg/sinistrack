@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
@@ -28,5 +30,18 @@ Route::prefix('v1')->group(function () {
             'status' => $healthy ? 'ok' : 'degraded',
             'services' => $services,
         ], $healthy ? 200 : 503);
+    });
+
+    Route::prefix('auth')->group(function () {
+        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+        Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
+        Route::get('/me', [AuthController::class, 'me'])->middleware(['auth:sanctum', 'active']);
+    });
+
+    Route::middleware(['auth:sanctum', 'active'])->group(function () {
+        Route::get('/users', [UserController::class, 'index']);
+        Route::post('/users', [UserController::class, 'store']);
+        Route::put('/users/{user}', [UserController::class, 'update']);
+        Route::patch('/users/{user}/status', [UserController::class, 'updateStatus']);
     });
 });
