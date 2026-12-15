@@ -24,7 +24,10 @@ Les autorisations sont contrôlées côté backend. Masquer un bouton dans React
 - Un compte expert est créé avec son profil professionnel (numéro d'inscription obligatoire). Le rôle expert ne peut être ni attribué ni retiré après la création dans la version actuelle.
 - Un compte désactivé perd immédiatement l'accès, y compris sur une session déjà ouverte, et ses jetons d'API sont révoqués. Il n'est jamais supprimé : l'historique et l'audit restent cohérents.
 - Le mot de passe respecte une politique minimale : 12 caractères, majuscules, minuscules et chiffres.
-- Toute création, modification, connexion et déconnexion est tracée dans le journal d'audit.
+- La réinitialisation du mot de passe se fait par lien envoyé par email, valable 60 minutes et à usage unique. Un compte désactivé ne peut pas réinitialiser son mot de passe.
+- La demande de réinitialisation donne toujours la même réponse, que l'adresse soit enregistrée ou non, afin de ne pas révéler quels comptes existent.
+- Après une réinitialisation, les sessions ouvertes et les jetons d'API de l'utilisateur sont invalidés.
+- Toute création, modification, connexion, déconnexion et réinitialisation de mot de passe est tracée dans le journal d'audit.
 
 ## Modules
 
