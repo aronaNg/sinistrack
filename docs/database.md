@@ -47,10 +47,10 @@ erDiagram
 | `claim_notes` | Commentaires internes | index sur `(claim_id, created_at)` |
 | `audit_logs` | Journal d'audit (immuable) | index sur `(entity_type, entity_id)` et `created_at` |
 | `notifications` | Notifications Laravel en base | table native Laravel |
-| `password_reset_tokens` | Réinitialisation de mot de passe | table native Laravel |
+| `password_reset_tokens` | Jetons de réinitialisation de mot de passe | `email` en clé primaire (un seul jeton actif par adresse), jeton stocké haché, durée de validité de 60 minutes |
 | `personal_access_tokens` | Jetons Sanctum (intégrations externes) | table native Sanctum |
 
-S'y ajoutent les tables techniques de Laravel (`sessions`, `cache`, `jobs`, `failed_jobs`, etc.).
+S'y ajoutent les tables techniques de Laravel : `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, et `sessions`. Cette dernière est créée par la migration des utilisateurs mais n'est pas utilisée : les sessions sont stockées dans Redis.
 
 Les colonnes de clé étrangère sont indexées automatiquement par InnoDB.
 
@@ -73,7 +73,7 @@ Les colonnes de clé étrangère sont indexées automatiquement par InnoDB.
 - **Clés étrangères en `RESTRICT`** : aucune suppression en cascade. Seule exception, `audit_logs.user_id` passe à `NULL` si l'utilisateur est supprimé définitivement (cas d'anonymisation), afin de conserver la trace des actions.
 - **Montants en `DECIMAL(12,2)`**, jamais en `FLOAT`.
 - **Tables immuables** : `claim_status_histories` et `audit_logs` n'ont pas de `updated_at`.
-- **Transactions** pour toute opération qui modifie plusieurs tables (prévu avec les Actions métier).
+- **Transactions** pour toute opération qui modifie plusieurs tables (en place pour les Actions utilisateurs et la réinitialisation du mot de passe).
 - Une immatriculation est unique à l'échelle de la plateforme : un changement de propriétaire met à jour `vehicles.client_id`.
 
 ### Un seul rapport validé par dossier
@@ -110,6 +110,7 @@ Format `CLM-AAAA-NNNNNN`, par exemple `CLM-2026-000001`. La génération utilise
 | Action | Déclencheur |
 |---|---|
 | `auth.login` / `auth.logout` | Connexion / déconnexion |
+| `auth.password_reset` | Réinitialisation du mot de passe par lien email (l'utilisateur concerné est à la fois l'acteur et l'entité) |
 | `user.created` | Création d'un utilisateur |
 | `user.updated` | Modification du profil ou du rôle (seuls les champs modifiés sont journalisés) |
 | `user.status_changed` | Activation / désactivation |
