@@ -30,6 +30,8 @@ erDiagram
     USERS ||--o{ PERSONAL_ACCESS_TOKENS : "possède"
 ```
 
+La table `number_sequences` n'a pas de relation : c'est un compteur technique.
+
 ## Tables
 
 | Table | Rôle | Contraintes et index notables |
@@ -37,8 +39,8 @@ erDiagram
 | `users` | Comptes de la plateforme (`role` : admin, manager, expert, supervisor ; `is_active`) | `email` unique, index sur `role`, soft delete |
 | `experts` | Profil professionnel d'un utilisateur expert | `user_id` unique, `registration_number` unique |
 | `insurers` | Compagnies d'assurance | `name` et `code` uniques |
-| `clients` | Assurés | `client_number` unique, index sur `email` et `(last_name, first_name)`, soft delete |
-| `vehicles` | Véhicules d'un client | `registration_number` unique, `vin` unique (nullable), soft delete |
+| `clients` | Assurés | `client_number` unique (`CLI-000001`), index sur `email` et `(last_name, first_name)`, soft delete |
+| `vehicles` | Véhicules d'un client | `registration_number` unique (stockée normalisée), `vin` unique (nullable), soft delete |
 | `claims` | Sinistres (table centrale) | `claim_number` unique, index sur `status`, `incident_date`, `(manager_id, status)`, `due_at` |
 | `assignments` | Historique des affectations d'experts | index sur `(expert_id, status)` et `(claim_id, status)` |
 | `expert_reports` | Rapports d'expertise | `validated_claim_id` unique (voir plus bas) |
@@ -46,6 +48,7 @@ erDiagram
 | `claim_status_histories` | Journal des changements de statut (immuable) | index sur `(claim_id, created_at)` |
 | `claim_notes` | Commentaires internes | index sur `(claim_id, created_at)` |
 | `audit_logs` | Journal d'audit (immuable) | index sur `(entity_type, entity_id)` et `created_at` |
+| `number_sequences` | Compteurs des numéros automatiques (clients ; sinistres en Phase 4) | clé primaire `(name, scope)`, pas de colonne auto-incrémentée |
 | `notifications` | Notifications Laravel en base | table native Laravel |
 | `password_reset_tokens` | Jetons de réinitialisation de mot de passe | `email` en clé primaire (un seul jeton actif par adresse), jeton stocké haché, durée de validité de 60 minutes |
 | `personal_access_tokens` | Jetons Sanctum (intégrations externes) | table native Sanctum |
@@ -70,11 +73,13 @@ Les colonnes de clé étrangère sont indexées automatiquement par InnoDB.
 
 - **Pas de suppression définitive des dossiers** : un dossier est archivé (`claims.archived_at`) ou clôturé (`closed_at`).
 - **Soft delete** sur `users`, `clients`, `vehicles` et `claim_documents` : l'historique reste cohérent après une désactivation ou une suppression logique.
+- **Suppression d'un client** : refusée (`409`) s'il a des sinistres. Sinon, le client et ses véhicules sont supprimés logiquement dans la même transaction.
+- **Suppression d'un véhicule** : refusée (`409`) s'il est rattaché à des sinistres.
 - **Clés étrangères en `RESTRICT`** : aucune suppression en cascade. Seule exception, `audit_logs.user_id` passe à `NULL` si l'utilisateur est supprimé définitivement (cas d'anonymisation), afin de conserver la trace des actions.
 - **Montants en `DECIMAL(12,2)`**, jamais en `FLOAT`.
 - **Tables immuables** : `claim_status_histories` et `audit_logs` n'ont pas de `updated_at`.
-- **Transactions** pour toute opération qui modifie plusieurs tables (en place pour les Actions utilisateurs et la réinitialisation du mot de passe).
-- Une immatriculation est unique à l'échelle de la plateforme : un changement de propriétaire met à jour `vehicles.client_id`.
+- **Transactions** pour toute opération qui modifie plusieurs tables (en place pour toutes les Actions).
+- **Unicité des immatriculations et des VIN** : elle porte sur toute la plateforme et inclut les véhicules supprimés logiquement. Les valeurs sont normalisées avant d'être enregistrées (majuscules, sans espaces ; forme `AB-123-CD` pour le format SIV), ce qui rend l'unicité insensible à la saisie. Un changement de propriétaire met à jour `vehicles.client_id`.
 
 ### Un seul rapport validé par dossier
 
@@ -88,9 +93,25 @@ validated_claim_id BIGINT UNSIGNED
 
 Un dossier peut conserver plusieurs rapports (brouillons, rejetés, corrigés), mais la base interdit d'en avoir deux au statut `validated` : les valeurs `NULL` ne sont pas comparées entre elles. Cette règle tient même en cas de requêtes concurrentes.
 
-### Numéro de dossier (prévu en Phase 4)
+### Numéros automatiques
 
-Format `CLM-AAAA-NNNNNN`, par exemple `CLM-2026-000001`. La génération utilisera une table de séquence par année, verrouillée (`lockForUpdate`) dans une transaction, pour éviter les doublons en cas de créations simultanées. Le numéro n'est jamais fourni par le client.
+`NumberGenerator` fournit des numéros sans doublon ni trou. Il exécute un seul `INSERT … ON DUPLICATE KEY UPDATE current_value = LAST_INSERT_ID(current_value + 1)` sur `number_sequences`. La ligne de séquence est verrouillée jusqu'à la fin de la transaction appelante : deux créations simultanées sont sérialisées, et un numéro n'est consommé que si la création est validée. Le `scope` permet de repartir de 1 chaque année (sinistres).
+
+```text
+number_sequences
+  name           VARCHAR(50)    ┐ clé primaire
+  scope          VARCHAR(20)    ┘ ('' si la séquence n'a pas de portée)
+  current_value  BIGINT UNSIGNED
+```
+
+La colonne s'appelle `current_value` et non `last_value` : ce dernier est un mot réservé de MySQL 8 (fonction de fenêtrage), qui oblige à protéger chaque requête écrite à la main.
+
+| Séquence | Format | Statut |
+|---|---|---|
+| `client` | `CLI-000001` | En place |
+| `claim` (scope = année) | `CLM-2026-000001` | Prévu en Phase 4 |
+
+Le numéro n'est jamais fourni par l'appelant : l'API ignore toute valeur transmise.
 
 ## Écarts assumés par rapport au cahier des charges initial
 
@@ -102,6 +123,7 @@ Format `CLM-AAAA-NNNNNN`, par exemple `CLM-2026-000001`. La génération utilise
 | `expert_reports.rejection_reason` | Le rejet d'un rapport doit être motivé |
 | Champs de contenu de `expert_reports` nullables | Un brouillon peut être incomplet. La complétude est vérifiée à la soumission |
 | `deleted_at` sur `users`, `clients`, `vehicles`, `claim_documents` | Conservation et traçabilité |
+| Table `number_sequences` | Générer `CLI-…` et `CLM-…` sans doublon en cas de créations simultanées |
 
 ## Journal d'audit
 
@@ -114,11 +136,18 @@ Format `CLM-AAAA-NNNNNN`, par exemple `CLM-2026-000001`. La génération utilise
 | `user.created` | Création d'un utilisateur |
 | `user.updated` | Modification du profil ou du rôle (seuls les champs modifiés sont journalisés) |
 | `user.status_changed` | Activation / désactivation |
+| `client.created` | Création d'un client (numéro client uniquement) |
+| `client.updated` | Modification d'un client (numéro client et noms des champs modifiés, sans leurs valeurs) |
+| `client.deleted` | Suppression logique d'un client (numéro client et nombre de véhicules supprimés avec lui) |
+| `vehicle.created` | Création d'un véhicule (client et immatriculation) |
+| `vehicle.updated` | Modification d'un véhicule (anciennes et nouvelles valeurs des champs modifiés ; un transfert de propriétaire apparaît comme un changement de `client_id`) |
+| `vehicle.deleted` | Suppression logique d'un véhicule |
 
-Les actions liées aux sinistres, aux rapports et aux documents seront ajoutées avec leurs Phases.
+Le journal est immuable : il ne doit pas dupliquer de données personnelles qu'une procédure d'effacement ne pourrait plus atteindre. C'est pourquoi les clients n'y sont représentés que par leur numéro. Les actions liées aux sinistres, aux rapports et aux documents seront ajoutées avec leurs phases.
 
 ## Points à trancher plus tard
 
 - Règle exacte de calcul du retard (`due_at`) et délais par statut.
-- Politique de conservation et d'anonymisation des utilisateurs supprimés.
+- Politique de conservation et d'anonymisation des utilisateurs et des clients supprimés.
+- Détection des doublons de clients (même identité, même adresse).
 - Rattachement d'un client à un assureur, si le besoin apparaît.

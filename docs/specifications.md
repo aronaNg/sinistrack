@@ -17,6 +17,17 @@ Scénario type : un assuré déclare un sinistre. Un gestionnaire ouvre le dossi
 
 Les autorisations sont contrôlées côté backend. Masquer un bouton dans React n'est jamais une protection.
 
+### Droits actuels
+
+| Ressource | Administrateur | Gestionnaire | Superviseur | Expert |
+|---|---|---|---|---|
+| Utilisateurs | tout | non | non | non |
+| Clients et véhicules : consulter | oui | oui | oui | non |
+| Clients et véhicules : créer, modifier | oui | oui | non | non |
+| Clients et véhicules : supprimer | oui | non | non | non |
+
+Les droits sur les sinistres, les expertises et les documents seront définis avec leurs phases.
+
 ## Gestion des utilisateurs
 
 - Seul l'administrateur crée, modifie, active ou désactive un compte.
@@ -28,6 +39,18 @@ Les autorisations sont contrôlées côté backend. Masquer un bouton dans React
 - La demande de réinitialisation donne toujours la même réponse, que l'adresse soit enregistrée ou non, afin de ne pas révéler quels comptes existent.
 - Après une réinitialisation, les sessions ouvertes et les jetons d'API de l'utilisateur sont invalidés.
 - Toute création, modification, connexion, déconnexion et réinitialisation de mot de passe est tracée dans le journal d'audit.
+
+## Clients et véhicules
+
+- Les clients (assurés) et leurs véhicules sont consultables par l'administrateur, le gestionnaire et le superviseur. Ils sont créés et modifiés par l'administrateur et le gestionnaire. L'expert n'y a pas accès : il verra l'assuré et le véhicule de ses missions depuis la fiche sinistre.
+- Un numéro client (`CLI-000001`…) est attribué automatiquement par le serveur à la création et ne peut pas être modifié ni choisi.
+- Un client peut posséder plusieurs véhicules. Un véhicule peut changer de propriétaire : l'administrateur ou le gestionnaire le transfère à un autre client, et l'historique conserve l'ancien et le nouveau propriétaire.
+- Une immatriculation (ou un VIN) ne peut exister qu'une fois sur la plateforme, quelle que soit sa saisie (majuscules, espaces, tirets). Les véhicules supprimés logiquement continuent de bloquer leur immatriculation.
+- La recherche est multicritère et tolérante : plusieurs mots possibles, chacun devant correspondre à au moins un champ. Un client se retrouve par son nom, ses coordonnées, son numéro ou l'immatriculation d'un de ses véhicules, avec ou sans tirets.
+- Un client ou un véhicule rattaché à un sinistre ne peut pas être supprimé. Sinon, seul l'administrateur peut le supprimer, de façon logique : l'historique reste cohérent. Supprimer un client supprime aussi ses véhicules.
+- Le journal d'audit ne copie pas les données personnelles d'un client : il ne garde que son numéro et le nom des champs modifiés.
+- La suppression logique n'est pas un effacement au sens du RGPD : une procédure d'anonymisation reste à définir.
+- La détection des doublons de clients (même identité, même adresse) n'est pas encore en place.
 
 ## Modules
 

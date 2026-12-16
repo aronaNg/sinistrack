@@ -40,24 +40,28 @@ flowchart LR
 ```text
 backend/app/
 ├── Actions/
-│   ├── Auth/             # ResetUserPassword                                (en place)
-│   └── Users/            # CreateUser, UpdateUser, SetUserActiveStatus      (en place)
-├── Enums/                # Valeurs métier contrôlées                        (en place)
+│   ├── Auth/             # ResetUserPassword
+│   ├── Clients/          # CreateClient, UpdateClient, DeleteClient
+│   ├── Users/            # CreateUser, UpdateUser, SetUserActiveStatus
+│   └── Vehicles/         # CreateVehicle, UpdateVehicle, DeleteVehicle
+├── Enums/                # Valeurs métier contrôlées
 ├── Http/
-│   ├── Controllers/Api/V1/   # AuthController, PasswordResetController,
-│   │                         # UserController                               (en place)
-│   ├── Middleware/           # EnsureUserIsActive                           (en place)
-│   ├── Requests/             # Validation + autorisation (Form Requests)    (en place)
-│   └── Resources/            # UserResource                                 (en place)
-├── Models/               # Modèles Eloquent et relations                    (en place)
-├── Notifications/        # ResetPasswordNotification (en file d'attente)    (en place)
-├── Policies/             # UserPolicy                                       (en place)
-├── Services/             # AuditLogger                                      (en place)
-└── Jobs/                                                                    (prévu)
+│   ├── Controllers/Api/V1/   # Auth, PasswordReset, User, Client, Vehicle
+│   ├── Middleware/           # EnsureUserIsActive
+│   ├── Requests/             # Validation + autorisation (Form Requests)
+│   └── Resources/            # UserResource, ClientResource, VehicleResource
+├── Models/               # Modèles Eloquent, relations et scopes de recherche
+├── Notifications/        # ResetPasswordNotification (en file d'attente)
+├── Policies/             # UserPolicy, ClientPolicy, VehiclePolicy
+├── Services/             # AuditLogger, NumberGenerator
+├── Support/              # Like (échappement et découpage des recherches)
+└── Jobs/                                                          (prévu)
 
 frontend/src/
-├── api/ app/ components/ features/ hooks/ layouts/ routes/ utils/           (prévu)
+├── api/ app/ components/ features/ hooks/ layouts/ routes/ utils/   (prévu)
 ```
+
+L'arborescence du backend est en place. Celle du frontend sera construite en Phase 6.
 
 ## Cycle d'une requête d'API
 
@@ -80,15 +84,39 @@ Principes :
 - La logique métier vit dans des **Actions**. Chacune exécute son opération et son écriture d'audit dans une même transaction : si l'audit échoue, rien n'est enregistré.
 - Les **Resources** décident de ce qui sort : jamais de mot de passe, ni de chemin de stockage interne.
 - Les erreurs sur `/api/*` sont toujours rendues en JSON, jamais en redirection.
+- Les conflits métier (suppression d'un client ou d'un véhicule rattaché à des sinistres) sont signalés par une exception HTTP `409`, levée dans l'Action avant toute écriture.
 
 ## Authentification et autorisations
 
 - **Sanctum en mode SPA** : cookie de session `HttpOnly`, jeton CSRF dans l'en-tête `X-XSRF-TOKEN`. Les sessions sont stockées dans Redis. Les jetons personnels sont réservés à de futures intégrations.
 - **Rôles** : `admin`, `manager`, `expert`, `supervisor`, portés par l'enum `UserRole`.
-- **Policies** : la gestion des utilisateurs est réservée à l'administrateur (`UserPolicy`). Les Policies des sinistres, avec contrôle par ressource (un expert ne voit que ses dossiers), arrivent en Phase 4.
+- **Policies** : une par ressource (`UserPolicy`, `ClientPolicy`, `VehiclePolicy`). Les Policies des sinistres, avec contrôle par ressource (un expert ne voit que ses dossiers), arrivent en Phase 4.
 - **Middleware `active`** : un compte désactivé perd son accès immédiatement, même avec une session ouverte.
 - **Invalidation des sessions** : le middleware `AuthenticateSession` de Sanctum, présent dans la chaîne des requêtes stateful, invalide une session dont le mot de passe a changé depuis son ouverture.
 - **Garde-fous** : un administrateur ne peut ni désactiver son compte, ni changer son rôle.
+
+| Ressource | Administrateur | Gestionnaire | Superviseur | Expert |
+|---|---|---|---|---|
+| Utilisateurs | tout | non | non | non |
+| Clients et véhicules : consulter | oui | oui | oui | non |
+| Clients et véhicules : créer, modifier | oui | oui | non | non |
+| Clients et véhicules : supprimer | oui | non | non | non |
+
+L'expert n'a pas accès au référentiel : il verra l'assuré et le véhicule de ses missions via la fiche sinistre.
+
+## Numéros automatiques
+
+`NumberGenerator` fournit des numéros sans doublon ni trou (`CLI-000001` pour les clients ; `CLM-2026-000001` pour les sinistres en Phase 4). Il s'appuie sur la table `number_sequences` et une seule requête MySQL atomique : la ligne de séquence reste verrouillée jusqu'à la fin de la transaction qui crée l'enregistrement. Deux créations simultanées sont donc sérialisées, et un numéro n'est consommé que si la création est validée. Le détail est dans `docs/database.md`.
+
+## Recherche
+
+Les listes de clients et de véhicules partagent le même principe, porté par des scopes Eloquent :
+
+- la saisie est découpée en mots (cinq au maximum) ;
+- **chaque mot** doit correspondre à au moins un des champs interrogés (nom, contact, adresse, numéro, immatriculation, VIN, marque, modèle, propriétaire) ;
+- les caractères joker `%` et `_` tapés par l'utilisateur sont échappés (`App\Support\Like`) ;
+- l'immatriculation est comparée avec et sans tirets ;
+- les colonnes de tri sont limitées à une liste blanche validée par la Form Request.
 
 ## Réinitialisation du mot de passe
 
@@ -125,13 +153,17 @@ sequenceDiagram
 | Réinitialisation du mot de passe : réponse uniforme, envoi par la file d'attente, lien à usage unique, jetons d'API révoqués | En place |
 | Sessions invalidées lors d'un changement de mot de passe (`AuthenticateSession`) | En place |
 | Journal d'audit des opérations sensibles, sans secret | En place |
-| Assignation de masse maîtrisée (`$fillable` sans rôle, statut ni validation) | En place |
+| Aucune donnée personnelle de client dupliquée dans le journal d'audit immuable | En place |
+| Assignation de masse maîtrisée (`$fillable` sans rôle, statut, numéro client ni validation) | En place |
+| Recherche : motifs `LIKE` échappés et colonnes de tri en liste blanche | En place |
+| Numéros de client générés par le serveur, jamais fournis par l'appelant | En place |
 | Erreurs sans détail interne (santé de l'API : `ok` / `error` uniquement) | En place |
 | MySQL, Redis et Mailpit non accessibles depuis le réseau (liés à `127.0.0.1`) | En place |
 | Tests isolés sur une base dédiée, avec garde-fou au démarrage | En place |
 | Contrôle d'accès par dossier (un expert ne voit que ses missions) | Prévu (Phase 4) |
 | Documents stockés hors du répertoire public, téléchargement authentifié | Prévu (Phase 5) |
 | Validation du type, de la taille et du contenu des fichiers | Prévu (Phase 5) |
+| Procédure d'anonymisation des données personnelles (RGPD) | À définir |
 
 ## Tests
 
@@ -139,7 +171,7 @@ PHPUnit sur MySQL, dans une base dédiée `sinistrack_test`. `phpunit.xml` impos
 
 Pour la même raison, le courrier est forcé sur le pilote `array` dans `phpunit.xml` : sans cela, les tests enverraient de vrais emails vers Mailpit.
 
-Les tests simulent une requête issue de la SPA (en-tête `Referer`) pour que Sanctum démarre la session, et la protection CSRF est désactivée automatiquement par Laravel en environnement de test.
+Les tests simulent une requête issue de la SPA (en-tête `Referer`) pour que Sanctum démarre la session, et la protection CSRF est désactivée automatiquement par Laravel en environnement de test. Le trait `Tests\Concerns\SignsIn` connecte un utilisateur d'un rôle donné ; les matrices d'autorisation utilisent des *data providers* pour tester chaque rôle.
 
 ## Environnements
 

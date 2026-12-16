@@ -6,11 +6,15 @@ use App\Models\Expert;
 use App\Models\Insurer;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-
+use App\Models\Client;
+use App\Models\Vehicle;
+use App\Services\NumberGenerator;
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $numbers = app(NumberGenerator::class);
+
         if (app()->isProduction()) {
             $this->command?->warn('Seeder de démonstration ignoré en production.');
 
@@ -34,5 +38,13 @@ class DatabaseSeeder extends Seeder
                 ->for(User::factory()->expert()->state(['email' => "expert{$i}@sinistrack.test"]), 'user')
                 ->create();
         }
+        Client::factory()
+            ->count(15)
+            ->sequence(fn () => ['client_number' => sprintf('CLI-%06d', $numbers->next('client'))])
+            ->create()
+            ->each(fn (Client $client) => Vehicle::factory()
+                ->count(fake()->numberBetween(1, 3))
+                ->for($client)
+                ->create());
     }
 }
