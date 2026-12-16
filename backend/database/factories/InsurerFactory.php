@@ -5,20 +5,14 @@ namespace Database\Factories;
 use App\Models\Insurer;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<Insurer>
- */
+/** @extends Factory<Insurer> */
 class InsurerFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
-            //
+            'name' => fake()->unique()->company(),
+            'code' => strtoupper(fake()->unique()->lexify('????')),
         ];
     }
 }
