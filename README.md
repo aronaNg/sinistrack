@@ -4,7 +4,7 @@
 
 Plateforme web permettant aux compagnies d'assurance et aux cabinets d'expertise de gérer les déclarations de sinistres automobiles, de suivre les expertises et de piloter les dossiers.
 
-> 🚧 Projet en cours de développement : l'environnement Docker, le schéma de données, l'authentification, la gestion des utilisateurs et la réinitialisation du mot de passe sont en place. Prochaine étape : clients et véhicules.
+> 🚧 Projet en cours de développement : l'environnement Docker, le schéma de données, l'authentification, la gestion des utilisateurs, la réinitialisation du mot de passe ainsi que le référentiel clients et véhicules sont en place. Prochaine étape : la gestion des sinistres.
 
 ## Fonctionnalités
 
@@ -14,13 +14,13 @@ Plateforme web permettant aux compagnies d'assurance et aux cabinets d'expertise
 - Rôles et autorisations contrôlés côté backend (Policies)
 - Gestion des utilisateurs par l'administrateur (création, modification, activation / désactivation)
 - Réinitialisation du mot de passe par email (lien à usage unique, envoi par file d'attente)
-- Journal d'audit des connexions, des modifications d'utilisateurs et des réinitialisations de mot de passe
+- Clients et véhicules : CRUD, recherche multicritère, pagination, numéro client automatique, transfert d'un véhicule à un autre client
+- Journal d'audit des connexions, des modifications d'utilisateurs, de clients et de véhicules
 - Limitation de débit (connexion, réinitialisation du mot de passe et API)
 - Endpoint de santé de l'API (MySQL, Redis)
 
 **Prévues**
 
-- Clients et véhicules
 - Gestion des sinistres avec workflow de statuts contrôlé côté backend
 - Expertises, affectation d'experts et rapports (soumission / validation / rejet)
 - Documents avec téléchargement sécurisé
@@ -92,7 +92,7 @@ docker compose exec -u www-data backend php artisan migrate --seed
 
 En développement, aucun email ne quitte la machine : Mailpit les capture tous, et ils sont consultables sur http://localhost:8025. L'envoi est assuré par le worker `queue`.
 
-### Comptes de démonstration
+### Comptes et données de démonstration
 
 Créés par le seeder, **uniquement hors production**. Mot de passe commun : `password`.
 
@@ -102,6 +102,19 @@ Créés par le seeder, **uniquement hors production**. Mot de passe commun : `pa
 | Gestionnaire | manager@sinistrack.test |
 | Superviseur | supervisor@sinistrack.test |
 | Expert | expert1@sinistrack.test, expert2@sinistrack.test, expert3@sinistrack.test |
+
+Le seeder crée aussi trois assureurs fictifs et 15 clients (`CLI-000001` à `CLI-000015`) possédant chacun un à trois véhicules.
+
+## Droits par rôle
+
+| Ressource | Administrateur | Gestionnaire | Superviseur | Expert |
+|---|---|---|---|---|
+| Utilisateurs | tout | non | non | non |
+| Clients et véhicules : consulter | oui | oui | oui | non |
+| Clients et véhicules : créer, modifier | oui | oui | non | non |
+| Clients et véhicules : supprimer | oui | non | non | non |
+
+L'expert n'a pas accès au référentiel : il verra l'assuré et le véhicule de ses missions depuis la fiche sinistre. Les droits sur les sinistres, les expertises et les documents arrivent avec leurs phases.
 
 ## Utiliser l'API
 
@@ -115,13 +128,14 @@ H=(-H "Accept: application/json" -H "Referer: $BASE")
 curl -s -o /dev/null -c jar.txt "${H[@]}" $BASE/sanctum/csrf-cookie
 XSRF=$(awk '$6=="XSRF-TOKEN"{print $7}' jar.txt | python3 -c "import sys,urllib.parse;print(urllib.parse.unquote(sys.stdin.read().strip()))")
 
-# 2. Connexion
+# 2. Connexion (compte gestionnaire)
 curl -s -b jar.txt -c jar.txt "${H[@]}" -H "Content-Type: application/json" \
   -H "X-XSRF-TOKEN: $XSRF" \
-  -d '{"email":"admin@sinistrack.test","password":"password"}' $BASE/api/v1/auth/login
+  -d '{"email":"manager@sinistrack.test","password":"password"}' $BASE/api/v1/auth/login
 
-# 3. Appel protégé
-curl -s -b jar.txt "${H[@]}" "$BASE/api/v1/users?role=expert"
+# 3. Appels protégés
+curl -s -b jar.txt "${H[@]}" "$BASE/api/v1/clients?search=dupont&per_page=5"
+curl -s -b jar.txt "${H[@]}" "$BASE/api/v1/vehicles?search=ab123cd"
 ```
 
 La référence complète des endpoints se trouve dans [`docs/api.md`](docs/api.md).
@@ -139,11 +153,12 @@ En place :
 - Après une réinitialisation, les jetons d'API de l'utilisateur sont révoqués, et ses sessions ouvertes sont invalidées (middleware `AuthenticateSession` de Sanctum).
 - Limitation de débit : 5 tentatives de connexion par minute et par couple email + IP, 3 demandes de réinitialisation par minute et par couple email + IP, 120 requêtes par minute sur le reste de l'API.
 - Un administrateur ne peut ni désactiver son propre compte ni changer son propre rôle.
-- Assignation de masse maîtrisée : rôle, statut et numéro de dossier ne viennent jamais d'une requête.
-- Journal d'audit des opérations sensibles, sans mot de passe ni secret.
+- Assignation de masse maîtrisée : rôle, statut, numéro client et numéro de dossier ne viennent jamais d'une requête.
+- Recherches sûres : caractères joker `LIKE` échappés, colonnes de tri en liste blanche.
+- Journal d'audit des opérations sensibles, sans mot de passe ni secret, et sans copie des données personnelles des clients (seuls le numéro client et le nom des champs modifiés sont conservés).
 - Erreurs JSON sans détail interne.
 
-Prévu : stockage privé des documents avec téléchargement authentifié, contrôle d'accès par dossier, validation du contenu des fichiers.
+Prévu : stockage privé des documents avec téléchargement authentifié, contrôle d'accès par dossier, validation du contenu des fichiers, procédure d'anonymisation (RGPD).
 
 ## Tests
 
@@ -153,16 +168,23 @@ docker compose exec -u www-data backend php artisan test
 
 Les tests tournent sur la base dédiée `sinistrack_test`. Une protection dans `tests/TestCase.php` refuse de les exécuter si l'application n'est pas en environnement `testing` avec une base se terminant par `_test`, afin qu'aucun test ne puisse effacer la base de développement. Le courrier est lui aussi isolé : les tests n'envoient jamais d'email vers Mailpit.
 
-Couverture actuelle : authentification (connexion, déconnexion, limitation de débit, compte désactivé), réinitialisation du mot de passe (jeton valide, expiré, à usage unique, compte désactivé, réponses uniformes), matrice d'autorisation de la gestion des utilisateurs, règles de validation et seeders.
+Couverture actuelle :
+
+- authentification : connexion, déconnexion, limitation de débit, compte désactivé ;
+- réinitialisation du mot de passe : jeton valide, expiré, à usage unique, compte désactivé, réponses uniformes ;
+- gestion des utilisateurs : matrice d'autorisation et règles de validation ;
+- clients et véhicules : autorisations par rôle, normalisation des immatriculations et des VIN, recherche multicritère, pagination, tri, transfert de propriété, suppression et conflits, audit ;
+- générateur de numéros et seeders.
 
 ## Modèle de données
 
-15 tables métier : `users`, `experts`, `insurers`, `clients`, `vehicles`, `claims`, `assignments`, `expert_reports`, `claim_documents`, `claim_status_histories`, `claim_notes`, `audit_logs`, `notifications`, `password_reset_tokens`, `personal_access_tokens`. Le détail figure dans [`docs/database.md`](docs/database.md).
+16 tables métier : `users`, `experts`, `insurers`, `clients`, `vehicles`, `claims`, `assignments`, `expert_reports`, `claim_documents`, `claim_status_histories`, `claim_notes`, `audit_logs`, `notifications`, `password_reset_tokens`, `personal_access_tokens`, `number_sequences`. Le détail figure dans [`docs/database.md`](docs/database.md).
 
 Choix de conception :
 
 - **Aucune suppression définitive des dossiers** : ils sont archivés (`archived_at`). Utilisateurs, clients, véhicules et documents utilisent le soft delete.
 - **Clés étrangères en `RESTRICT`** : rien ne disparaît en cascade, l'historique et l'audit gardent leur sens.
+- **Numéros automatiques sans doublon ni trou** : un service de séquence atomique, verrouillé jusqu'à la fin de la transaction (`CLI-000001`, puis `CLM-2026-000001` pour les sinistres).
 - **Un seul rapport d'expertise validé par dossier**, garanti par MySQL (colonne générée avec index unique).
 - **Montants en `DECIMAL(12,2)`**, jamais en `FLOAT`.
 - **Statuts et types en `VARCHAR`** contraints par des enums PHP.
@@ -185,7 +207,7 @@ docker compose restart queue                                               # apr
   - [x] Migrations, enums, modèles, factories, seeder
   - [x] Authentification Sanctum, rôles, Policies, gestion des utilisateurs, rate limiting, audit
   - [x] Réinitialisation du mot de passe
-- [ ] Phase 3 : Clients et véhicules
+- [x] Phase 3 : Clients et véhicules
 - [ ] Phase 4 : Gestion des sinistres
 - [ ] Phase 5 : Expertises et documents
 - [ ] Phase 6 : Frontend et tableau de bord
