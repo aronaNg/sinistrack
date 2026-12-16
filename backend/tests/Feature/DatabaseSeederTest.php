@@ -7,7 +7,8 @@ use App\Models\Expert;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
-
+use App\Models\Client;
+use App\Models\Vehicle;
 class DatabaseSeederTest extends TestCase
 {
     use RefreshDatabase;
@@ -30,5 +31,13 @@ class DatabaseSeederTest extends TestCase
 
         $this->assertSame(UserRole::Expert, $expert->user->role);
         $this->assertTrue($expert->user->expert->is($expert));
+    }
+    public function test_seeder_creates_demo_clients_with_vehicles(): void
+    {
+        $this->seed();
+
+        $this->assertSame(15, Client::count());
+        $this->assertGreaterThanOrEqual(15, Vehicle::count());
+        $this->assertSame('CLI-000001', Client::orderBy('id')->first()->client_number);
     }
 }
