@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\VehicleController;
+use App\Http\Controllers\Api\V1\ClaimController;
+use App\Http\Controllers\Api\V1\ClaimNoteController;
+use App\Http\Controllers\Api\V1\ClaimStatusController;
 Route::prefix('v1')->group(function () {
     Route::get('/health', function () {
         $services = [];
@@ -56,6 +59,18 @@ Route::prefix('v1')->group(function () {
         Route::get('/vehicles/{vehicle}', [VehicleController::class, 'show']);
         Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update']);
         Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy']);
+
+        Route::get('/claims', [ClaimController::class, 'index']);
+        Route::post('/claims', [ClaimController::class, 'store']);
+        Route::get('/claims/{claim}', [ClaimController::class, 'show']);
+        Route::put('/claims/{claim}', [ClaimController::class, 'update']);
+        Route::patch('/claims/{claim}/status', [ClaimStatusController::class, 'update']);
+        Route::patch('/claims/{claim}/manager', [ClaimController::class, 'reassign']);
+        Route::post('/claims/{claim}/archive', [ClaimController::class, 'archive']);
+        Route::delete('/claims/{claim}/archive', [ClaimController::class, 'unarchive']);
+        Route::get('/claims/{claim}/history', [ClaimStatusController::class, 'history']);
+        Route::get('/claims/{claim}/notes', [ClaimNoteController::class, 'index']);
+        Route::post('/claims/{claim}/notes', [ClaimNoteController::class, 'store']);
     });
 
     Route::prefix('auth')->group(function () {
