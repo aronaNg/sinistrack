@@ -7,20 +7,22 @@ Base locale : `http://localhost:8080/api/v1`
 ## Conventions
 
 - Toujours envoyer `Accept: application/json`.
-- Les réponses d'objets sont enveloppées dans `data`. Les listes ajoutent `links` et `meta` (pagination).
+- Les réponses d'objets sont enveloppées dans `data`. Les listes paginées ajoutent `links` et `meta`.
 - Les erreurs sont toujours en JSON, sans détail interne.
-- Les listes acceptent `per_page` (1 à 100, 15 par défaut) et `page`, et les colonnes de tri sont limitées à une liste blanche : un tri sur une autre colonne renvoie `422`.
+- Les listes acceptent `per_page` (1 à 100, 15 par défaut) et `page`. Les colonnes de tri sont limitées à une liste blanche : un tri sur une autre colonne renvoie `422`.
+- Les montants sont renvoyés sous forme de chaînes (`"2500.50"`) pour ne jamais perdre de précision.
+- Les dates sont au format ISO 8601.
 
 | Code | Signification |
 |---|---|
 | 200 / 201 / 204 | Succès (204 : pas de contenu) |
 | 400 | Requête ne provenant pas de l'application web (connexion) |
 | 401 | Non authentifié, session expirée ou compte désactivé |
-| 403 | Authentifié mais rôle insuffisant |
+| 403 | Authentifié mais rôle insuffisant, ou dossier hors de la visibilité de l'utilisateur |
 | 404 | Ressource introuvable |
-| 409 | Conflit métier (ex. suppression d'un client rattaché à des sinistres) |
+| 409 | Conflit métier (ex. modification d'un dossier clôturé, suppression d'un client rattaché à des sinistres) |
 | 419 | Jeton CSRF absent ou invalide |
-| 422 | Validation échouée |
+| 422 | Validation échouée, ou transition de statut refusée |
 | 429 | Trop de requêtes (en-tête `Retry-After`) |
 | 503 | Un service est indisponible (`/health`) |
 
@@ -36,7 +38,7 @@ Erreur de validation (`422`) :
 Erreur de conflit (`409`) :
 
 ```json
-{ "message": "Ce client a des sinistres : il ne peut pas être supprimé." }
+{ "message": "Un dossier clôturé ou annulé ne peut plus être modifié." }
 ```
 
 ## Authentification (SPA)
@@ -79,8 +81,14 @@ sequenceDiagram
 | Clients et véhicules : consulter | oui | oui | oui | non |
 | Clients et véhicules : créer, modifier | oui | oui | non | non |
 | Clients et véhicules : supprimer | oui | non | non | non |
+| Sinistres : lister et consulter | tous | tous | tous | uniquement ses dossiers |
+| Sinistres : créer, modifier, changer le statut, archiver | oui | oui | non | non |
+| Sinistres : changer le gestionnaire | oui | non | non | non |
+| Sinistres : historique des statuts | oui | oui | oui | non |
+| Notes : lire les notes internes | oui | oui | oui | non |
+| Notes : écrire | oui | oui | non | oui, notes visibles par tous, sur ses dossiers |
 
-Un rôle insuffisant donne `403`. Les droits sur les sinistres, les expertises et les documents seront ajoutés avec leurs phases.
+Un rôle insuffisant donne `403`. Un expert n'accède à un dossier que s'il y a une affectation non annulée : deviner l'identifiant d'un autre dossier donne `403`. Les droits sur les expertises et les documents seront ajoutés en Phase 5.
 
 ## Endpoints disponibles
 
@@ -107,8 +115,21 @@ Un rôle insuffisant donne `403`. Les droits sur les sinistres, les expertises e
 | GET | `/vehicles/{id}` | Détail d'un véhicule | Administrateur, gestionnaire, superviseur |
 | PUT | `/vehicles/{id}` | Modification ou transfert d'un véhicule | Administrateur, gestionnaire |
 | DELETE | `/vehicles/{id}` | Suppression logique d'un véhicule | Administrateur |
+| GET | `/claims` | Liste paginée, recherche et filtres des sinistres | Tous les rôles (l'expert ne voit que ses dossiers) |
+| POST | `/claims` | Déclaration d'un sinistre | Administrateur, gestionnaire |
+| GET | `/claims/{id}` | Détail d'un sinistre | Administrateur, gestionnaire, superviseur ; expert affecté |
+| PUT | `/claims/{id}` | Modification d'un sinistre non final | Administrateur, gestionnaire |
+| PATCH | `/claims/{id}/status` | Changement de statut | Administrateur, gestionnaire |
+| PATCH | `/claims/{id}/manager` | Changement de gestionnaire | Administrateur |
+| POST | `/claims/{id}/archive` | Archivage d'un sinistre final | Administrateur, gestionnaire |
+| DELETE | `/claims/{id}/archive` | Restauration d'un sinistre archivé | Administrateur, gestionnaire |
+| GET | `/claims/{id}/history` | Historique des statuts | Administrateur, gestionnaire, superviseur |
+| GET | `/claims/{id}/notes` | Notes d'un sinistre | Staff, ou expert affecté (notes non internes) |
+| POST | `/claims/{id}/notes` | Ajout d'une note | Administrateur, gestionnaire, expert affecté |
 
-### Objet utilisateur
+## Objets
+
+### Utilisateur
 
 ```json
 {
@@ -133,7 +154,7 @@ Un rôle insuffisant donne `403`. Les droits sur les sinistres, les expertises e
 
 `expert` vaut `null` pour les rôles autres qu'expert. Le mot de passe n'est jamais renvoyé.
 
-### Objet client
+### Client
 
 ```json
 {
@@ -153,7 +174,7 @@ Un rôle insuffisant donne `403`. Les droits sur les sinistres, les expertises e
 }
 ```
 
-### Objet véhicule
+### Véhicule
 
 ```json
 {
@@ -169,6 +190,70 @@ Un rôle insuffisant donne `403`. Les droits sur les sinistres, les expertises e
   "created_at": "2026-12-04T09:30:00+00:00"
 }
 ```
+
+### Sinistre
+
+```json
+{
+  "id": 31,
+  "claim_number": "CLM-2026-000031",
+  "status": "under_analysis",
+  "status_label": "En cours d'analyse",
+  "available_transitions": [
+    { "status": "awaiting_expertise", "label": "En attente d'expertise" },
+    { "status": "cancelled", "label": "Annulé" }
+  ],
+  "insurer": { "id": 2, "name": "Mutuelle des Alpes", "code": "ALPES" },
+  "client": { "id": 12, "client_number": "CLI-000012", "full_name": "Camille Durand", "phone": "06 12 34 56 78" },
+  "vehicle": { "id": 8, "registration_number": "AB-123-CD", "brand": "Renault", "model": "Clio", "year": 2019 },
+  "manager": { "id": 3, "full_name": "Marie Lefèvre" },
+  "policy_number": "POL-2026-77",
+  "incident_date": "2026-12-01T14:30:00+00:00",
+  "declaration_date": "2026-12-02T09:15:00+00:00",
+  "incident_location": "Besançon",
+  "incident_type": "collision",
+  "severity": "medium",
+  "description": "Collision entre deux véhicules.",
+  "estimated_amount": "2500.50",
+  "due_at": "2026-12-20T18:00:00+00:00",
+  "is_overdue": false,
+  "closed_at": null,
+  "archived_at": null,
+  "created_at": "2026-12-02T09:15:00+00:00"
+}
+```
+
+- `available_transitions` liste les statuts que l'utilisateur connecté peut demander directement. Elle est vide pour les rôles sans droit de modification et pour les dossiers finaux. Elle sert à l'interface ; le contrôle réel reste fait par le backend.
+- `is_overdue` vaut `true` lorsque `due_at` est dépassée et que le dossier n'est ni clôturé ni annulé.
+
+### Entrée d'historique
+
+```json
+{
+  "id": 77,
+  "previous_status": { "value": "declared", "label": "Déclaré" },
+  "new_status": { "value": "under_analysis", "label": "En cours d'analyse" },
+  "reason": null,
+  "author": { "id": 3, "full_name": "Marie Lefèvre" },
+  "created_at": "2026-12-02T10:00:00+00:00"
+}
+```
+
+`previous_status` vaut `null` pour la première entrée (déclaration du dossier).
+
+### Note
+
+```json
+{
+  "id": 15,
+  "content": "Pièces justificatives manquantes.",
+  "is_internal": true,
+  "author": { "id": 3, "full_name": "Marie Lefèvre", "role": "manager" },
+  "created_at": "2026-12-02T10:05:00+00:00"
+}
+```
+
+## Authentification
 
 ### GET `/health`
 
@@ -244,6 +329,8 @@ Si un service est indisponible, la réponse est `503` avec `"status": "degraded"
 
 `200` avec l'utilisateur connecté, `401` sinon.
 
+## Utilisateurs
+
 ### GET `/users`
 
 | Paramètre | Valeurs |
@@ -298,6 +385,8 @@ Remplacement complet de `first_name`, `last_name`, `email` et `role` (tous oblig
 - Un administrateur ne peut pas désactiver son propre compte (`403`).
 - La désactivation révoque les jetons d'API de l'utilisateur et lui retire immédiatement l'accès, même avec une session ouverte.
 
+## Clients
+
 ### GET `/clients`
 
 | Paramètre | Valeurs |
@@ -345,6 +434,8 @@ Mêmes règles que la création. Les champs facultatifs absents de la requête r
 - `409` si le client a au moins un sinistre.
 - La suppression logique n'est pas un effacement au sens du RGPD (voir `docs/specifications.md`).
 
+## Véhicules
+
 ### GET `/vehicles`
 
 | Paramètre | Valeurs |
@@ -386,6 +477,107 @@ Mêmes règles que la création. Un véhicule garde sa propre immatriculation et
 - `204` : suppression logique.
 - `409` si le véhicule est rattaché à des sinistres.
 
+## Sinistres
+
+### GET `/claims`
+
+| Paramètre | Valeurs |
+|---|---|
+| `search` | Plusieurs mots possibles : **chacun** doit correspondre au numéro de dossier, au lieu du sinistre, au numéro de police, au client (nom, prénom, numéro client) ou à l'immatriculation du véhicule (avec ou sans tirets). 100 caractères max |
+| `status[]` | Un ou plusieurs statuts : `status[]=declared&status[]=under_analysis` |
+| `insurer_id`, `manager_id`, `expert_id` | Assureur, gestionnaire, expert affecté |
+| `incident_type` | `collision`, `theft`, `vandalism`, `fire`, `natural_disaster`, `glass_breakage`, `other` |
+| `severity` | `low`, `medium`, `high`, `critical` |
+| `incident_from`, `incident_to` | Période du sinistre, bornes incluses (dates) |
+| `overdue` | `1` : uniquement les dossiers en retard |
+| `archived` | `1` : uniquement les dossiers archivés (masqués par défaut) |
+| `sort` | `declaration_date` (défaut, décroissant), `claim_number`, `incident_date`, `status`, `estimated_amount`, `due_at`, `created_at` |
+| `direction` | `asc` (défaut quand `sort` est fourni), `desc` |
+| `per_page`, `page` | Comme les autres listes |
+
+Un expert ne reçoit que les dossiers où il a une affectation non annulée. Exemple : `/claims?status[]=declared&overdue=1&sort=due_at`.
+
+### POST `/claims`
+
+```json
+{
+  "client_id": 12,
+  "vehicle_id": 8,
+  "insurer_id": 2,
+  "policy_number": "POL-2026-77",
+  "incident_date": "2026-12-01 14:30:00",
+  "incident_location": "Besançon",
+  "incident_type": "collision",
+  "severity": "medium",
+  "description": "Collision entre deux véhicules.",
+  "estimated_amount": "2500.50",
+  "due_at": "2026-12-20 18:00:00"
+}
+```
+
+- Obligatoires : `client_id`, `vehicle_id`, `insurer_id`, `incident_date`, `incident_location`, `incident_type`, `severity`, `description`.
+- Le client doit exister et ne pas être supprimé. Le véhicule doit appartenir à ce client.
+- `incident_date` ne peut pas être dans le futur. `due_at` (facultatif) ne peut pas précéder le sinistre.
+- `estimated_amount` : de 0 à 9 999 999 999,99, avec deux décimales au plus. `description` : 5000 caractères au plus.
+- Le serveur fixe le numéro (`CLM-2026-000001`, qui repart de 1 chaque année), le statut `declared`, la date de déclaration et le gestionnaire (l'utilisateur connecté). Toute valeur fournie pour ces champs, ainsi que pour `closed_at`, est ignorée.
+- Une première entrée d'historique est créée (statut précédent `null`).
+- Réponse `201` avec le sinistre créé.
+
+### GET `/claims/{id}`
+
+Renvoie le sinistre avec son assureur, son client, son véhicule et son gestionnaire. `403` si l'utilisateur n'a pas le droit de voir ce dossier.
+
+### PUT `/claims/{id}`
+
+Mêmes champs que la création, hors `client_id` et `vehicle_id` : le client et le véhicule sont figés après la création (toute valeur fournie est ignorée). Les champs facultatifs absents restent inchangés.
+
+- `409` si le dossier est clôturé ou annulé.
+- Réponse `200`.
+
+### PATCH `/claims/{id}/status`
+
+```json
+{ "status": "cancelled", "reason": "Déclaration en double." }
+```
+
+- `status` : le statut demandé. `reason` (1000 caractères au plus) est **obligatoire** pour `cancelled`, facultatif sinon, et conservé dans l'historique.
+- `422` avec une erreur sur `status` si :
+  - la transition n'existe pas dans le workflow : `La transition « Déclaré » vers « Clôturé » n'est pas autorisée.` ;
+  - la transition est réservée au processus d'expertise : `La transition vers « Expertise planifiée » est effectuée par le processus d'expertise et ne peut pas être demandée directement.` ;
+  - on clôture sans rapport d'expertise validé : `Un dossier ne peut être clôturé qu'avec un rapport d'expertise validé.`
+- Réponse `200` avec le sinistre à jour. `closed_at` est renseigné lors d'une clôture.
+- La matrice complète des transitions figure dans `docs/specifications.md`.
+
+### PATCH `/claims/{id}/manager`
+
+```json
+{ "manager_id": 3 }
+```
+
+Administrateur uniquement. Le nouveau gestionnaire doit être un utilisateur **actif** de rôle `manager`. `409` si le dossier est clôturé ou annulé.
+
+### POST `/claims/{id}/archive` et DELETE `/claims/{id}/archive`
+
+Archive ou restaure un dossier. Seul un dossier clôturé ou annulé peut être archivé (`409` sinon). Les dossiers archivés sont masqués par défaut dans `GET /claims` (voir `archived=1`). Réponse `200` avec le sinistre.
+
+### GET `/claims/{id}/history`
+
+Historique des statuts, du plus ancien au plus récent, sans pagination. Réservé à l'administrateur, au gestionnaire et au superviseur (`403` pour un expert).
+
+### GET `/claims/{id}/notes`
+
+Notes du dossier, de la plus ancienne à la plus récente. L'administrateur, le gestionnaire et le superviseur voient toutes les notes ; un expert affecté ne voit que les notes non internes.
+
+### POST `/claims/{id}/notes`
+
+```json
+{ "content": "Pièces justificatives manquantes.", "is_internal": true }
+```
+
+- `content` obligatoire (5000 caractères au plus). `is_internal` est facultatif et vaut `true` par défaut.
+- Un expert affecté ne peut écrire que des notes visibles par tous : `is_internal` est forcé à `false` pour lui.
+- Le superviseur ne peut pas écrire. Réponse `201`.
+
 ## Journal d'audit
 
 Les actions suivantes sont enregistrées dans `audit_logs` avec l'utilisateur, l'adresse IP, et les valeurs avant / après (jamais de mot de passe) :
@@ -396,16 +588,17 @@ Les actions suivantes sont enregistrées dans `audit_logs` avec l'utilisateur, l
 | Utilisateurs | `user.created`, `user.updated`, `user.status_changed` |
 | Clients | `client.created`, `client.updated`, `client.deleted` |
 | Véhicules | `vehicle.created`, `vehicle.updated`, `vehicle.deleted` |
+| Sinistres | `claim.created`, `claim.updated`, `claim.status_changed`, `claim.manager_changed`, `claim.archived`, `claim.unarchived` |
 
-Pour les clients, le journal ne conserve que le numéro client et le nom des champs modifiés, jamais leurs valeurs.
+Pour les clients et les sinistres, le journal ne conserve que les identifiants (numéro client ou numéro de dossier), le nom des champs modifiés, les statuts ou les identifiants de gestionnaire, jamais le contenu des champs : une description de sinistre peut contenir des données personnelles. Le motif d'une annulation est conservé dans l'historique du dossier, pas dans l'audit. Les notes ne sont pas auditées : elles constituent déjà un enregistrement daté et signé.
 
 ## Endpoints prévus
 
 | Groupe | Phase |
 |---|---|
-| Sinistres, statuts, historique, notes | 4 |
-| Experts, affectations, rapports | 5 |
-| Documents | 5 |
+| Experts, affectations, rapports (soumission, validation, rejet) | 5 |
+| Documents (dépôt, téléchargement sécurisé) | 5 |
+| Notifications | 5 |
 | Tableau de bord | 6 |
 
-Toutes les listes supporteront la pagination, le tri et les filtres. Une documentation OpenAPI sera produite en Phase 8.
+Une documentation OpenAPI sera produite en Phase 8.
