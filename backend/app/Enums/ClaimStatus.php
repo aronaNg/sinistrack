@@ -35,4 +35,48 @@ enum ClaimStatus: string
     {
         return in_array($this, [self::Closed, self::Cancelled], true);
     }
+
+    /**
+     * Toutes les transitions que le workflow autorise depuis ce statut, quel que soit l'acteur.
+     *
+     * @return list<self>
+     */
+    public function allowedTransitions(): array
+    {
+        return match ($this) {
+            self::Declared => [self::UnderAnalysis, self::Cancelled],
+            self::UnderAnalysis => [self::AwaitingExpertise, self::Cancelled],
+            self::AwaitingExpertise => [self::ExpertiseScheduled, self::Cancelled],
+            self::ExpertiseScheduled => [self::ExpertiseInProgress, self::AwaitingExpertise, self::Cancelled],
+            self::ExpertiseInProgress => [self::ReportSubmitted, self::Cancelled],
+            self::ReportSubmitted => [self::AwaitingValidation, self::Cancelled],
+            self::AwaitingValidation => [self::Closed, self::Rejected, self::Cancelled],
+            self::Rejected => [self::ExpertiseInProgress, self::Cancelled],
+            self::Closed, self::Cancelled => [],
+        };
+    }
+
+    /**
+     * Transitions qu'un gestionnaire ou un administrateur peut demander directement à l'API.
+     * Les autres (affectation, début d'expertise, soumission ou rejet d'un rapport) sont
+     * déclenchées par le processus d'expertise.
+     *
+     * @return list<self>
+     */
+    public function manualTransitions(): array
+    {
+        return match ($this) {
+            self::Declared => [self::UnderAnalysis, self::Cancelled],
+            self::UnderAnalysis => [self::AwaitingExpertise, self::Cancelled],
+            self::ReportSubmitted => [self::AwaitingValidation, self::Cancelled],
+            self::AwaitingValidation => [self::Closed, self::Cancelled],
+            self::AwaitingExpertise, self::ExpertiseScheduled, self::ExpertiseInProgress, self::Rejected => [self::Cancelled],
+            self::Closed, self::Cancelled => [],
+        };
+    }
+
+    public function canTransitionTo(self $target): bool
+    {
+        return in_array($target, $this->allowedTransitions(), true);
+    }
 }
