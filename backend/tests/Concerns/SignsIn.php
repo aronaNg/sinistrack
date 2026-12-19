@@ -3,6 +3,7 @@
 namespace Tests\Concerns;
 
 use App\Enums\UserRole;
+use App\Models\Expert;
 use App\Models\User;
 
 trait SignsIn
@@ -13,5 +14,14 @@ trait SignsIn
         $this->actingAs($user);
 
         return $user;
+    }
+
+    /** Connecte un utilisateur expert, avec son profil professionnel. */
+    protected function signInAsExpert(): Expert
+    {
+        $expert = Expert::factory()->create();
+        $this->actingAs($expert->user);
+
+        return $expert;
     }
 }

@@ -25,8 +25,14 @@ Les autorisations sont contrôlées côté backend. Masquer un bouton dans React
 | Clients et véhicules : consulter | oui | oui | oui | non |
 | Clients et véhicules : créer, modifier | oui | oui | non | non |
 | Clients et véhicules : supprimer | oui | non | non | non |
+| Sinistres : lister et consulter | tous | tous | tous | uniquement ses dossiers |
+| Sinistres : créer, modifier, changer le statut, archiver | oui | oui | non | non |
+| Sinistres : changer le gestionnaire | oui | non | non | non |
+| Sinistres : historique des statuts | oui | oui | oui | non |
+| Notes : lire les notes internes | oui | oui | oui | non |
+| Notes : écrire | oui | oui | non | oui (visibles par tous), dossiers affectés |
 
-Les droits sur les sinistres, les expertises et les documents seront définis avec leurs phases.
+Les droits sur les expertises (affectations, rapports) et sur les documents seront définis avec la Phase 5.
 
 ## Gestion des utilisateurs
 
@@ -52,6 +58,79 @@ Les droits sur les sinistres, les expertises et les documents seront définis av
 - La suppression logique n'est pas un effacement au sens du RGPD : une procédure d'anonymisation reste à définir.
 - La détection des doublons de clients (même identité, même adresse) n'est pas encore en place.
 
+## Sinistres
+
+### Déclaration
+
+- L'administrateur et le gestionnaire déclarent un sinistre pour un client existant et l'un de ses véhicules, auprès d'un assureur.
+- Informations : date et lieu du sinistre, type (collision, vol, vandalisme, incendie, catastrophe naturelle, bris de glace, autre), gravité (faible, moyenne, élevée, critique), description, numéro de police, montant estimé des dommages et échéance de traitement (facultatifs).
+- La date du sinistre ne peut pas être dans le futur, et l'échéance ne peut pas la précéder.
+- Le serveur attribue automatiquement : le numéro de dossier (`CLM-2026-000001`, qui repart de 1 chaque année), le statut initial « Déclaré », la date de déclaration et le gestionnaire (l'utilisateur qui déclare). Aucun de ces champs ne peut être imposé par l'appelant.
+- Le client et le véhicule d'un dossier ne peuvent plus être modifiés après la création.
+
+### Cycle de vie
+
+```mermaid
+stateDiagram-v2
+    [*] --> Declare
+    Declare --> EnCoursAnalyse
+    EnCoursAnalyse --> AttenteExpertise
+    AttenteExpertise --> ExpertisePlanifiee
+    ExpertisePlanifiee --> ExpertiseEnCours
+    ExpertisePlanifiee --> AttenteExpertise : affectation annulée
+    ExpertiseEnCours --> RapportSoumis
+    RapportSoumis --> AttenteValidation
+    AttenteValidation --> Cloture
+    AttenteValidation --> Rejete
+    Rejete --> ExpertiseEnCours : correction par l'expert
+    Cloture --> [*]
+    Annule --> [*]
+    note right of Annule : atteignable depuis tout statut non final, avec motif
+```
+
+### Matrice des transitions
+
+| Depuis | Vers | Déclenchée par |
+|---|---|---|
+| Déclaré | En cours d'analyse | gestionnaire, administrateur |
+| En cours d'analyse | En attente d'expertise | gestionnaire, administrateur |
+| En attente d'expertise | Expertise planifiée | affectation d'un expert (Phase 5) |
+| Expertise planifiée | Expertise en cours | début de l'expertise (Phase 5) |
+| Expertise planifiée | En attente d'expertise | annulation de l'affectation (Phase 5) |
+| Expertise en cours | Rapport soumis | soumission du rapport (Phase 5) |
+| Rapport soumis | En attente de validation | gestionnaire, administrateur |
+| En attente de validation | Clôturé | gestionnaire, administrateur (**rapport validé obligatoire**) |
+| En attente de validation | Rejeté | rejet du rapport (Phase 5) |
+| Rejeté | Expertise en cours | correction par l'expert (Phase 5) |
+| Tout statut non final | Annulé | gestionnaire, administrateur (**motif obligatoire**) |
+| Clôturé, Annulé | aucune | dossier final |
+
+Les transitions marquées « Phase 5 » ne peuvent pas être demandées directement : elles sont effectuées par le processus d'expertise. Les transitions sont contrôlées par le backend : un expert ne peut pas clôturer un dossier, et personne ne peut forcer un statut en dehors de cette matrice. Chaque changement est historisé (statut avant et après, auteur, motif, date) et tracé dans l'audit. Deux changements de statut simultanés sur un même dossier ne peuvent pas se croiser.
+
+### Retard, modification et archivage
+
+- Un dossier est **en retard** lorsque son échéance est dépassée et qu'il n'est ni clôturé ni annulé. Sans échéance, il n'est jamais en retard. Le tableau de bord de la Phase 6 s'appuie sur cette règle.
+- Un dossier clôturé ou annulé est en lecture seule : il ne peut plus être modifié, ni changer de statut ou de gestionnaire.
+- L'administrateur peut changer le gestionnaire d'un dossier non final. Le nouveau gestionnaire doit être un utilisateur actif de rôle gestionnaire.
+- Seul un dossier clôturé ou annulé peut être **archivé**. Les dossiers archivés sont masqués par défaut dans les listes, et peuvent être restaurés.
+- Aucun dossier n'est supprimé définitivement.
+
+### Visibilité
+
+- L'administrateur, le gestionnaire et le superviseur voient tous les dossiers. Le superviseur est en lecture seule.
+- Un expert ne voit que les dossiers sur lesquels il a une affectation non annulée. Il perd l'accès dès que son affectation est annulée, et tenter d'ouvrir un autre dossier en changeant l'identifiant dans l'adresse est refusé.
+- L'expert ne voit ni l'historique des statuts ni les notes internes.
+
+### Recherche et filtres
+
+La liste des sinistres combine une recherche textuelle (numéro de dossier, lieu, numéro de police, nom ou numéro du client, immatriculation du véhicule) et des filtres : statuts, assureur, gestionnaire, expert affecté, type, gravité, période du sinistre, dossiers en retard, dossiers archivés. Elle est triable et paginée.
+
+### Commentaires
+
+- Les notes d'un dossier sont datées et signées. Celles du gestionnaire et de l'administrateur sont internes par défaut ; ils peuvent aussi écrire une note visible par l'expert affecté.
+- Un expert affecté peut écrire sur ses dossiers, mais seulement des notes visibles par tous, et ne lit que les notes non internes.
+- Le superviseur lit toutes les notes mais n'en écrit pas.
+
 ## Modules
 
 1. **Tableau de bord** : sinistres ouverts, en attente d'expertise, en retard, clôturés, montant estimé des dommages, évolution mensuelle.
@@ -61,25 +140,7 @@ Les droits sur les sinistres, les expertises et les documents seront définis av
 5. **Documents** : photos, constats amiables, factures et devis, rapports PDF, catégorisation, téléchargement sécurisé.
 6. **Historique et notifications** : journal d'audit, historique des statuts, commentaires internes, notifications d'affectation, de validation et de retard.
 
-## Cycle de vie d'un sinistre
-
-```mermaid
-stateDiagram-v2
-    [*] --> Declare
-    Declare --> EnCoursAnalyse
-    EnCoursAnalyse --> AttenteExpertise
-    AttenteExpertise --> ExpertisePlanifiee
-    ExpertisePlanifiee --> ExpertiseEnCours
-    ExpertiseEnCours --> RapportSoumis
-    RapportSoumis --> AttenteValidation
-    AttenteValidation --> Cloture
-    AttenteValidation --> Rejete
-    Rejete --> ExpertiseEnCours : correction par l'expert
-    Cloture --> [*]
-    Annule --> [*]
-```
-
-L'annulation, avec justification, reste possible tant que le dossier n'est pas clôturé. Les transitions sont contrôlées par le backend : un expert ne peut pas clôturer un dossier. La matrice précise des transitions et des rôles autorisés sera définie en Phase 4 et documentée ici.
+Avancement : les modules 2 et 3 et l'historique du module 6 sont livrés côté API ; les modules 4 et 5 et les notifications arrivent en Phase 5 ; le tableau de bord et l'interface en Phase 6.
 
 ## Critères de réussite
 

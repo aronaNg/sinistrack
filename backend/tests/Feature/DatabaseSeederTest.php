@@ -9,6 +9,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use App\Models\Client;
 use App\Models\Vehicle;
+use App\Enums\ClaimStatus;
+use App\Models\Claim;
+use App\Models\ClaimStatusHistory;
 class DatabaseSeederTest extends TestCase
 {
     use RefreshDatabase;
@@ -39,5 +42,15 @@ class DatabaseSeederTest extends TestCase
         $this->assertSame(15, Client::count());
         $this->assertGreaterThanOrEqual(15, Vehicle::count());
         $this->assertSame('CLI-000001', Client::orderBy('id')->first()->client_number);
+    }
+    public function test_seeder_creates_demo_claims_with_a_consistent_history(): void
+    {
+        $this->seed();
+
+        $this->assertSame(12, Claim::count());
+        $this->assertSame(4, Claim::where('status', ClaimStatus::Declared->value)->count());
+        $this->assertSame(1, Claim::where('status', ClaimStatus::Cancelled->value)->count());
+        $this->assertSame(12, ClaimStatusHistory::whereNull('previous_status')->count());
+        $this->assertSame('CLM-'.now()->year.'-000001', Claim::orderBy('id')->first()->claim_number);
     }
 }
