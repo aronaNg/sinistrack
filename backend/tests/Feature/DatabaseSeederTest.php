@@ -12,6 +12,7 @@ use App\Models\Vehicle;
 use App\Enums\ClaimStatus;
 use App\Models\Claim;
 use App\Models\ClaimStatusHistory;
+use App\Models\Assignment;
 class DatabaseSeederTest extends TestCase
 {
     use RefreshDatabase;
@@ -49,8 +50,13 @@ class DatabaseSeederTest extends TestCase
 
         $this->assertSame(12, Claim::count());
         $this->assertSame(4, Claim::where('status', ClaimStatus::Declared->value)->count());
+        $this->assertSame(4, Claim::where('status', ClaimStatus::UnderAnalysis->value)->count());
+        $this->assertSame(1, Claim::where('status', ClaimStatus::AwaitingExpertise->value)->count());
+        $this->assertSame(1, Claim::where('status', ClaimStatus::ExpertiseScheduled->value)->count());
+        $this->assertSame(1, Claim::where('status', ClaimStatus::ExpertiseInProgress->value)->count());
         $this->assertSame(1, Claim::where('status', ClaimStatus::Cancelled->value)->count());
         $this->assertSame(12, ClaimStatusHistory::whereNull('previous_status')->count());
+        $this->assertSame(2, Assignment::count());
         $this->assertSame('CLM-'.now()->year.'-000001', Claim::orderBy('id')->first()->claim_number);
     }
 }
