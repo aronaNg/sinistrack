@@ -4,9 +4,12 @@ namespace Database\Seeders;
 
 use App\Actions\Claims\CreateClaim;
 use App\Actions\Claims\TransitionClaim;
+use App\Actions\Expertise\AssignExpert;
+use App\Actions\Expertise\StartExpertise;
 use App\Enums\ClaimSeverity;
 use App\Enums\ClaimStatus;
 use App\Enums\IncidentType;
+use App\Models\Claim;
 use App\Models\Client;
 use App\Models\Expert;
 use App\Models\Insurer;
@@ -99,5 +102,15 @@ class DatabaseSeeder extends Seeder
                 );
             }
         }
+
+        // 5. Expertises : une mission planifiée (expert1) et une mission démarrée (expert2)
+        $experts = Expert::with('user')->orderBy('id')->get();
+        $awaiting = Claim::where('status', ClaimStatus::AwaitingExpertise->value)->orderBy('id')->get();
+        $assign = app(AssignExpert::class);
+
+        $assign->handle($awaiting[0], $experts[0], now()->addDays(3), 'Expertise à domicile.', $manager);
+
+        $assignment = $assign->handle($awaiting[1], $experts[1], now()->addDay(), null, $manager);
+        app(StartExpertise::class)->handle($assignment, $experts[1]->user);
     }
 }
