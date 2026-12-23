@@ -5,7 +5,7 @@ namespace App\Policies;
 use App\Enums\UserRole;
 use App\Models\Claim;
 use App\Models\User;
-
+use App\Enums\AssignmentStatus;
 class ClaimPolicy
 {
     /** Administrateur, gestionnaire et superviseur voient tous les dossiers. */
@@ -74,5 +74,23 @@ class ClaimPolicy
     {
         return $this->isHandler($user)
             || ($user->hasRole(UserRole::Expert) && $this->view($user, $claim));
+    }
+
+    public function assign(User $user, Claim $claim): bool
+    {
+        return $this->isHandler($user);
+    }
+
+    /** Seul l'expert dont l'affectation sur ce dossier est démarrée peut rédiger un rapport. */
+    public function createReport(User $user, Claim $claim): bool
+    {
+        $expertId = $user->expert?->id;
+
+        return $user->hasRole(UserRole::Expert)
+            && $expertId !== null
+            && $claim->assignments()
+                ->where('expert_id', $expertId)
+                ->where('status', AssignmentStatus::InProgress->value)
+                ->exists();
     }
 }
