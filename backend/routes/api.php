@@ -11,6 +11,10 @@ use App\Http\Controllers\Api\V1\VehicleController;
 use App\Http\Controllers\Api\V1\ClaimController;
 use App\Http\Controllers\Api\V1\ClaimNoteController;
 use App\Http\Controllers\Api\V1\ClaimStatusController;
+use App\Http\Controllers\Api\V1\AssignmentController;
+use App\Http\Controllers\Api\V1\ExpertController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\ReportController;
 Route::prefix('v1')->group(function () {
     Route::get('/health', function () {
         $services = [];
@@ -71,6 +75,24 @@ Route::prefix('v1')->group(function () {
         Route::get('/claims/{claim}/history', [ClaimStatusController::class, 'history']);
         Route::get('/claims/{claim}/notes', [ClaimNoteController::class, 'index']);
         Route::post('/claims/{claim}/notes', [ClaimNoteController::class, 'store']);
+
+        Route::get('/experts', [ExpertController::class, 'index']);
+        Route::get('/claims/{claim}/assignments', [AssignmentController::class, 'index']);
+        Route::post('/claims/{claim}/assignments', [AssignmentController::class, 'store']);
+        Route::post('/assignments/{assignment}/cancel', [AssignmentController::class, 'cancel']);
+        Route::post('/assignments/{assignment}/start', [AssignmentController::class, 'start']);
+
+        Route::get('/claims/{claim}/reports', [ReportController::class, 'index']);
+        Route::post('/claims/{claim}/reports', [ReportController::class, 'store']);
+        Route::get('/reports/{report}', [ReportController::class, 'show']);
+        Route::put('/reports/{report}', [ReportController::class, 'update']);
+        Route::post('/reports/{report}/submit', [ReportController::class, 'submit']);
+        Route::post('/reports/{report}/validate', [ReportController::class, 'approve']);
+        Route::post('/reports/{report}/reject', [ReportController::class, 'reject']);
+
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::post('/notifications/read-all', [NotificationController::class, 'readAll']);
+        Route::post('/notifications/{notification}/read', [NotificationController::class, 'read']);
     });
 
     Route::prefix('auth')->group(function () {
