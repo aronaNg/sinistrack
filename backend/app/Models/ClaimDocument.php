@@ -12,11 +12,20 @@ class ClaimDocument extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /** Types acceptés (détectés sur le contenu du fichier) et extension utilisée au stockage. */
+    public const MIME_EXTENSIONS = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'application/pdf' => 'pdf',
+    ];
+
     protected $fillable = [
         'claim_id', 'uploaded_by', 'category', 'original_name',
         'stored_path', 'mime_type', 'file_size',
     ];
 
+    // Le chemin interne ne sort jamais dans une réponse JSON
     protected $hidden = ['stored_path'];
 
     protected function casts(): array

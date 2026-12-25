@@ -93,4 +93,9 @@ class ClaimPolicy
                 ->where('status', AssignmentStatus::InProgress->value)
                 ->exists();
     }
+    public function uploadDocument(User $user, Claim $claim): bool
+    {
+        return $this->isHandler($user)
+            || ($user->hasRole(UserRole::Expert) && $this->view($user, $claim));
+    }
 }

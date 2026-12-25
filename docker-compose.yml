@@ -65,7 +65,20 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-
+  scheduler:
+    image: sinistrack/backend:dev
+    build: *backend-build
+    user: www-data
+    command: php artisan schedule:work
+    volumes:
+      - ./backend:/var/www/html
+    environment: *laravel-env
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
   frontend:
     build: ./frontend
     volumes:
