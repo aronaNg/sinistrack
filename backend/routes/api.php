@@ -15,6 +15,8 @@ use App\Http\Controllers\Api\V1\AssignmentController;
 use App\Http\Controllers\Api\V1\ExpertController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\DocumentController;
+
 Route::prefix('v1')->group(function () {
     Route::get('/health', function () {
         $services = [];
@@ -93,6 +95,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/read-all', [NotificationController::class, 'readAll']);
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'read']);
+
+        Route::get('/claims/{claim}/documents', [DocumentController::class, 'index']);
+        Route::post('/claims/{claim}/documents', [DocumentController::class, 'store']);
+        Route::get('/documents/{document}/download', [DocumentController::class, 'download']);
+        Route::delete('/documents/{document}', [DocumentController::class, 'destroy']);
     });
 
     Route::prefix('auth')->group(function () {
