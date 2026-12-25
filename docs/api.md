@@ -6,7 +6,7 @@ Base locale : `http://localhost:8080/api/v1`
 
 ## Conventions
 
-- Toujours envoyer `Accept: application/json`.
+- Envoyer `Accept: application/json`. L'API répond toujours en JSON sous `/api/v1`, même sans cet en-tête : un utilisateur non authentifié reçoit `401`, jamais une redirection.
 - Les réponses d'objets sont enveloppées dans `data`. Les listes paginées ajoutent `links` et `meta`.
 - Les erreurs sont toujours en JSON, sans détail interne.
 - Les listes acceptent `per_page` (1 à 100, 15 par défaut) et `page`. Les colonnes de tri sont limitées à une liste blanche : un tri sur une autre colonne renvoie `422`.

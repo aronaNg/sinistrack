@@ -18,6 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->throttleApi();
         $middleware->alias(['active' => EnsureUserIsActive::class]);
+
+        // Pas de page de connexion côté serveur (la connexion se fait dans la SPA) :
+        // un visiteur non authentifié reçoit un 401, jamais une redirection ni une erreur 500
+        $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Toujours du JSON sur l'API : jamais de redirection vers une page de login
