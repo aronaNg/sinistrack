@@ -39,6 +39,7 @@ class Claim extends Model
             'severity' => ClaimSeverity::class,
             'status' => ClaimStatus::class,
             'estimated_amount' => 'decimal:2',
+            'overdue_notified_for' => 'datetime',
         ];
     }
 

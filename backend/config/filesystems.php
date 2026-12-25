@@ -59,6 +59,13 @@ return [
             'throw' => false,
             'report' => false,
         ],
+        'documents' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/documents'),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
 
     ],
 
