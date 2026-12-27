@@ -98,4 +98,15 @@ class LoginTest extends TestCase
         $this->assertGuest('web');
         $this->assertDatabaseHas('audit_logs', ['action' => 'auth.logout', 'entity_id' => $user->id]);
     }
+    public function test_unauthenticated_api_requests_get_a_401_even_without_an_accept_header(): void
+    {
+        $this->get('/api/v1/auth/me')->assertUnauthorized();
+        $this->get('/api/v1/claims')->assertUnauthorized();
+    }
+    public function test_validation_messages_are_in_french(): void
+    {
+        $response = $this->postJson('/api/v1/auth/login', [])->assertUnprocessable();
+
+        $this->assertStringContainsString('obligatoire', $response->json('errors.email.0'));
+    }
 }
