@@ -103,4 +103,10 @@ class LoginTest extends TestCase
         $this->get('/api/v1/auth/me')->assertUnauthorized();
         $this->get('/api/v1/claims')->assertUnauthorized();
     }
+    public function test_validation_messages_are_in_french(): void
+    {
+        $response = $this->postJson('/api/v1/auth/login', [])->assertUnprocessable();
+
+        $this->assertStringContainsString('obligatoire', $response->json('errors.email.0'));
+    }
 }
