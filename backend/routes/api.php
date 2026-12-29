@@ -16,7 +16,7 @@ use App\Http\Controllers\Api\V1\ExpertController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\DocumentController;
-
+use App\Http\Controllers\Api\V1\InsurerController;
 Route::prefix('v1')->group(function () {
     Route::get('/health', function () {
         $services = [];
@@ -100,6 +100,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/claims/{claim}/documents', [DocumentController::class, 'store']);
         Route::get('/documents/{document}/download', [DocumentController::class, 'download']);
         Route::delete('/documents/{document}', [DocumentController::class, 'destroy']);
+
+        Route::get('/insurers', [InsurerController::class, 'index']);
     });
 
     Route::prefix('auth')->group(function () {
