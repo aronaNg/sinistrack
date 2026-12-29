@@ -1,5 +1,6 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router-dom';
 import { NotFoundPage } from '../components/ErrorPages';
+import HomeRedirect from '../components/HomeRedirect';
 import PlaceholderPage from '../components/PlaceholderPage';
 import GuestOnly from '../features/auth/components/GuestOnly';
 import RequireAuth from '../features/auth/components/RequireAuth';
@@ -7,17 +8,13 @@ import RequireRole from '../features/auth/components/RequireRole';
 import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage';
 import LoginPage from '../features/auth/pages/LoginPage';
 import ResetPasswordPage from '../features/auth/pages/ResetPasswordPage';
-import { HANDLER_ROLES, ROLES, STAFF_ROLES, homePathFor } from '../features/auth/roles';
+import { HANDLER_ROLES, ROLES, STAFF_ROLES } from '../features/auth/roles';
+import ClaimCreatePage from '../features/claims/pages/ClaimCreatePage';
+import ClaimEditPage from '../features/claims/pages/ClaimEditPage';
+import ClaimsListPage from '../features/claims/pages/ClaimsListPage';
 import SettingsPage from '../features/settings/pages/SettingsPage';
-import { useAuth } from '../hooks/useAuth';
 import AppLayout from '../layouts/AppLayout';
 import AuthLayout from '../layouts/AuthLayout';
-
-function HomeRedirect() {
-  const { user } = useAuth();
-
-  return <Navigate to={homePathFor(user)} replace />;
-}
 
 const soon = (title, step) => <PlaceholderPage title={title} step={step} />;
 
@@ -56,12 +53,12 @@ export const routes = [
           },
 
           // Sinistres : tous les rôles (l'expert ne reçoit que ses dossiers, filtrés par le backend)
-          { path: 'claims', element: soon('Sinistres', '6b') },
+          { path: 'claims', element: <ClaimsListPage /> },
           {
             element: <RequireRole roles={HANDLER_ROLES} />,
             children: [
-              { path: 'claims/create', element: soon('Déclarer un sinistre', '6b') },
-              { path: 'claims/:id/edit', element: soon('Modifier le sinistre', '6b') },
+              { path: 'claims/create', element: <ClaimCreatePage /> },
+              { path: 'claims/:id/edit', element: <ClaimEditPage /> },
             ],
           },
           { path: 'claims/:id', element: soon('Fiche sinistre', '6c') },
