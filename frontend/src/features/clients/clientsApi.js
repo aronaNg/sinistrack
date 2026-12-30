@@ -8,6 +8,13 @@ export const clientsApi = api.injectEndpoints({
       providesTags: ['Client'],
     }),
 
+    /** Fiche complète d'un client, avec la liste de ses véhicules. */
+    getClient: build.query({
+      query: (id) => ({ url: `/clients/${id}` }),
+      transformResponse: (body) => body.data,
+      providesTags: (_result, _error, id) => [{ type: 'Client', id: Number(id) }],
+    }),
+
     getClientVehicles: build.query({
       query: (clientId) => ({ url: '/vehicles', params: { client_id: clientId, per_page: 100 } }),
       transformResponse: (body) => body.data,
@@ -16,4 +23,4 @@ export const clientsApi = api.injectEndpoints({
   }),
 });
 
-export const { useSearchClientsQuery, useGetClientVehiclesQuery } = clientsApi;
+export const { useSearchClientsQuery, useGetClientQuery, useGetClientVehiclesQuery } = clientsApi;

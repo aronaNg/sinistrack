@@ -115,7 +115,7 @@ export default function ClaimFilters({ filters, onChange, onReset, isStaff }) {
         />
       </Box>
 
-      <Stack direction="row" spacing={3} alignItems="center" flexWrap="wrap" sx={{ mt: 1.5 }}>
+      <Stack direction="row" spacing={3} useFlexGap sx={{ mt: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
         <FormControlLabel
           control={<Switch checked={filters.overdue} onChange={(event) => onChange({ overdue: event.target.checked })} />}
           label="En retard uniquement"

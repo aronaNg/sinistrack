@@ -3,6 +3,7 @@ const dateTimeFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', t
 const moneyFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 
 const EMPTY = '—';
+const numberFormat = new Intl.NumberFormat('fr-FR');
 
 export const formatDate = (value) => (value ? dateFormat.format(new Date(value)) : EMPTY);
 
@@ -25,3 +26,6 @@ export function toInputDateTime(value) {
 
 /** Valeur d'un champ datetime-local (heure locale) → ISO 8601 en UTC, sans ambiguïté de fuseau. */
 export const fromInputDateTime = (value) => (value ? new Date(value).toISOString() : null);
+
+export const formatKilometers = (value) =>
+  value === null || value === undefined ? EMPTY : `${numberFormat.format(Number(value))} km`;
