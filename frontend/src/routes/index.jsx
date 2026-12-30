@@ -15,7 +15,7 @@ import ClaimsListPage from '../features/claims/pages/ClaimsListPage';
 import SettingsPage from '../features/settings/pages/SettingsPage';
 import AppLayout from '../layouts/AppLayout';
 import AuthLayout from '../layouts/AuthLayout';
-
+import ClaimDetailPage from '../features/claims/pages/ClaimDetailPage';
 const soon = (title, step) => <PlaceholderPage title={title} step={step} />;
 
 export const routes = [
@@ -61,7 +61,7 @@ export const routes = [
               { path: 'claims/:id/edit', element: <ClaimEditPage /> },
             ],
           },
-          { path: 'claims/:id', element: soon('Fiche sinistre', '6c') },
+          { path: 'claims/:id', element: <ClaimDetailPage /> },
 
           {
             element: <RequireRole roles={[ROLES.ADMIN]} />,

@@ -38,3 +38,11 @@ export const claimSchema = z
     message: "L'échéance ne peut pas précéder le sinistre.",
     path: ['due_at'],
   });
+  export const noteSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Le commentaire est vide.')
+    .max(5000, '5000 caractères au plus.'),
+  is_internal: z.boolean(),
+});
