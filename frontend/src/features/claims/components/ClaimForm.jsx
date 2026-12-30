@@ -71,7 +71,11 @@ export default function ClaimForm({ mode, claim, onSubmit, submitLabel }) {
   };
 
   const noVehicle = Boolean(clientId) && !vehiclesLoading && vehicles.length === 0;
-
+  // L'assureur du dossier est proposé dès l'ouverture, avant la fin du chargement de la liste complète
+  const insurerOptions = insurers.map((insurer) => ({ value: String(insurer.id), label: insurer.name }));
+  if (claim?.insurer && !insurerOptions.some((option) => option.value === String(claim.insurer.id))) {
+    insurerOptions.unshift({ value: String(claim.insurer.id), label: claim.insurer.name });
+  }
   return (
     <Box component="form" noValidate onSubmit={handleSubmit(submit)}>
       <Stack spacing={2}>
@@ -165,12 +169,11 @@ export default function ClaimForm({ mode, claim, onSubmit, submitLabel }) {
             </Typography>
 
             <Box sx={GRID}>
-              <FormSelect
-                control={control}
-                name="insurer_id"
-                label="Assureur"
-                required
-                options={insurers.map((insurer) => ({ value: String(insurer.id), label: insurer.name }))}
+              <FormSelect 
+                control={control} 
+                name="insurer_id" 
+                label="Assureur" 
+                required options={insurerOptions} 
               />
               <TextField
                 label="Numéro de police"
@@ -197,7 +200,7 @@ export default function ClaimForm({ mode, claim, onSubmit, submitLabel }) {
           </CardContent>
         </Card>
 
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
+        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
           <Button component={RouterLink} to={isEdit ? `/claims/${claim.id}` : '/claims'}>
             Annuler
           </Button>

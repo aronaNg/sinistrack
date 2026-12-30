@@ -48,7 +48,7 @@ export default function GeneralTab({ claim }) {
 
             <InfoItem label="Numéro de police">{claim.policy_number}</InfoItem>
             <InfoItem label="Gestionnaire">
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <span>{claim.manager?.full_name ?? '—'}</span>
                 {canChangeManager && (
                   <Button size="small" onClick={() => setChangingManager(true)}>

@@ -51,7 +51,7 @@ export default function NoteForm({ claimId, canChooseVisibility }) {
           {...register('content')}
         />
 
-        <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" useFlexGap spacing={1}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
           {canChooseVisibility ? (
             <Controller
               name="is_internal"

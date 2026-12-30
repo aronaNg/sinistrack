@@ -37,9 +37,9 @@ export default function ClaimHeader({ claim }) {
         Sinistres
       </Button>
 
-      <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2}>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ justifyContent: 'space-between' }}>
         <Box>
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Typography variant="h5" component="h1">
               {claim.claim_number}
             </Typography>
@@ -55,7 +55,7 @@ export default function ClaimHeader({ claim }) {
         </Box>
 
         {canHandle && (
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="flex-start">
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
             {!isFinal && (
               <Button component={RouterLink} to={`/claims/${claim.id}/edit`} variant="outlined" startIcon={<EditOutlined />}>
                 Modifier

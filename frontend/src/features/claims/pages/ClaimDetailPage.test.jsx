@@ -226,7 +226,7 @@ describe('Historique et commentaires', () => {
     renderPage('manager', '/claims/31?tab=history');
 
     await user.type(await screen.findByRole('textbox', { name: /nouveau commentaire/i }), 'Dossier vérifié.');
-    expect(screen.getByRole('checkbox', { name: /note interne/i })).toBeChecked();
+    expect(screen.getByRole('switch', { name: /note interne/i })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Publier' }));
 
     await waitFor(() =>
@@ -259,7 +259,7 @@ describe('Historique et commentaires', () => {
     await user.type(await screen.findByRole('textbox', { name: /nouveau commentaire/i }), 'Photos déposées.');
 
     expect(screen.queryByText('Historique des statuts')).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(calledUrls()).not.toContain('/claims/31/history');
 
     await user.click(screen.getByRole('button', { name: 'Publier' }));

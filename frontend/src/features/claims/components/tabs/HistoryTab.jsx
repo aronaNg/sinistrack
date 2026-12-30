@@ -19,7 +19,7 @@ function StatusHistory({ claimId }) {
     <Stack spacing={2.5} sx={{ borderLeft: 2, borderColor: 'divider', pl: 2 }}>
       {entries.map((entry) => (
         <Box key={entry.id}>
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <StatusChip status={entry.new_status.value} label={entry.new_status.label} />
             <Typography variant="caption" color="text.secondary">
               {entry.previous_status ? `depuis « ${entry.previous_status.label} »` : 'Déclaration du dossier'}
@@ -52,7 +52,7 @@ function NotesPanel({ claim, canWrite, canChooseVisibility }) {
 
       {notes.map((note) => (
         <Box key={note.id} sx={{ p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 0.5 }}>
             <Typography variant="subtitle2">{note.author?.full_name}</Typography>
             {note.author?.role && (
               <Typography variant="caption" color="text.secondary">
