@@ -87,7 +87,9 @@ function mockApi({ claim = makeClaim(), notFound = false } = {}) {
     if (url === '/claims/31/history') return { data: { data: history } };
     if (url === '/claims/31/notes') return { data: { data: method === 'GET' ? notes : {} } };
     if (url === '/clients/12') return { data: { data: client } };
-
+    if (['/claims/31/assignments', '/claims/31/reports', '/claims/31/documents'].includes(url)) {
+      return { data: { data: [] } };
+    }
     throw new Error(`Requête inattendue : ${method} ${url}`);
   });
 }
@@ -271,14 +273,17 @@ describe('Historique et commentaires', () => {
     );
   });
 
-  it('announces that the expertise and documents tabs are coming', async () => {
+  it('opens the expertise and documents tabs', async () => {
     mockApi();
     const user = userEvent.setup();
     renderPage('manager');
     await screen.findByRole('heading', { name: 'CLM-2026-000031' });
 
     await user.click(screen.getByRole('tab', { name: 'Documents' }));
+    expect(await screen.findByText('Aucun document pour le moment.')).toBeInTheDocument();
 
-    expect(await screen.findByText(/étape 6c-2/)).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Expertises et rapports' }));
+    expect(await screen.findByText('Aucune affectation pour le moment.')).toBeInTheDocument();
+    expect(screen.getByText('Aucun rapport pour le moment.')).toBeInTheDocument();
   });
 });
