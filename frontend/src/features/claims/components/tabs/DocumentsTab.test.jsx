@@ -185,7 +185,10 @@ describe('Upload', () => {
     mockApi();
     renderTab(makeClaim(status));
 
-    expect(await screen.findByText(/sont figés/)).toBeInTheDocument();
+    // On attend la liste : sans cela, les assertions négatives réussiraient pendant le chargement
+    expect(await screen.findByText('avant-gauche.jpg')).toBeInTheDocument();
+
+    expect(screen.getByText(/sont figés/)).toBeInTheDocument();
     expect(screen.queryByTestId('document-input')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /supprimer/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /télécharger/i })).toBeInTheDocument();
