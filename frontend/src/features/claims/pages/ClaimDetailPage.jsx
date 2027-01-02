@@ -1,6 +1,8 @@
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, Box, Button, Card, CardContent, LinearProgress, Tab, Tabs, Typography } from '@mui/material';
+import { Alert, Box, Button, LinearProgress, Tab, Tabs } from '@mui/material';
 import ClaimHeader from '../components/ClaimHeader';
+import DocumentsTab from '../components/tabs/DocumentsTab';
+import ExpertiseTab from '../components/tabs/ExpertiseTab';
 import GeneralTab from '../components/tabs/GeneralTab';
 import HistoryTab from '../components/tabs/HistoryTab';
 import PartiesTab from '../components/tabs/PartiesTab';
@@ -18,16 +20,6 @@ const ERROR_MESSAGES = {
   403: "Vous n'avez pas accès à ce dossier.",
   404: 'Ce sinistre est introuvable.',
 };
-
-function SoonTab() {
-  return (
-    <Card>
-      <CardContent>
-        <Typography color="text.secondary">Cet onglet sera construit à l'étape 6c-2.</Typography>
-      </CardContent>
-    </Card>
-  );
-}
 
 export default function ClaimDetailPage() {
   const { id } = useParams();
@@ -77,8 +69,9 @@ export default function ClaimDetailPage() {
       <Box role="tabpanel" id={`claim-panel-${active}`} aria-labelledby={`claim-tab-${active}`}>
         {active === 'info' && <GeneralTab claim={claim} />}
         {active === 'parties' && <PartiesTab claim={claim} />}
+        {active === 'expertise' && <ExpertiseTab claim={claim} />}
+        {active === 'documents' && <DocumentsTab claim={claim} />}
         {active === 'history' && <HistoryTab claim={claim} />}
-        {(active === 'expertise' || active === 'documents') && <SoonTab />}
       </Box>
     </>
   );

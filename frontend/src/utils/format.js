@@ -4,6 +4,7 @@ const moneyFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency
 
 const EMPTY = '—';
 const numberFormat = new Intl.NumberFormat('fr-FR');
+const sizeFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 
 export const formatDate = (value) => (value ? dateFormat.format(new Date(value)) : EMPTY);
 
@@ -29,3 +30,10 @@ export const fromInputDateTime = (value) => (value ? new Date(value).toISOString
 
 export const formatKilometers = (value) =>
   value === null || value === undefined ? EMPTY : `${numberFormat.format(Number(value))} km`;
+
+export function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${sizeFormat.format(bytes / 1024)} Ko`;
+
+  return `${sizeFormat.format(bytes / (1024 * 1024))} Mo`;
+}

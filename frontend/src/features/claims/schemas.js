@@ -9,7 +9,7 @@ const requiredText = (label, max) =>
 
 const notInFuture = (value) => new Date(value) <= new Date();
 
-const validAmount = (value) => {
+export const validAmount = (value) => {
   if (value === '') return true;
 
   const normalized = value.replace(',', '.');
