@@ -11,9 +11,11 @@ export default defineConfig({
     // Utile sous macOS/Windows si le rechargement automatique ne se déclenche pas
     watch: { usePolling: process.env.VITE_USE_POLLING === 'true' },
   },
-  test: {
+    test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
     css: false,
+    // Les premiers rendus MUI d'un fichier sont lents (styles, portails) : 5 s par défaut est trop juste
+    testTimeout: 20000,
   },
 });
